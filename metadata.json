@@ -1,0 +1,6 @@
+{
+  "name": "POKER VAULT",
+  "description": "Private local-first casino chip bank, betting engine, and pot manager for live tabletop poker.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
