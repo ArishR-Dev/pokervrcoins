@@ -14,10 +14,12 @@ import {
   BettingConfig,
   BettingFormat,
   ChipDenomination,
+  CURRENT_GAME_SCHEMA_VERSION,
   PlayerProfile,
 } from '../../types/poker';
 import {
   buildBalancedStartingInventory,
+  buildBankReserveInventory,
   computeInventoryTotal,
   createEmptyInventory,
 } from '../../engine/chipInventory';
@@ -220,7 +222,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
       };
     });
 
-    const bankInventory = buildBalancedStartingInventory(bankReserve, sortedDenoms);
+    const bankInventory = buildBankReserveInventory(bankReserve, sortedDenoms);
     const actualBankBalance = computeInventoryTotal(bankInventory, sortedDenoms);
     const actualPlayerTotal = tablePlayers.reduce((sum, tp) => sum + tp.balance, 0);
     const actualSupply = actualPlayerTotal + actualBankBalance;
@@ -246,6 +248,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
 
     const newGame: ActiveGame = {
       id: gameId,
+      schemaVersion: CURRENT_GAME_SCHEMA_VERSION,
       startedAt: now,
       startingStack: tablePlayers[0]?.startingStack ?? startingStack,
       totalChipSupply: actualSupply,

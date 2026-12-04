@@ -1,4 +1,5 @@
-import { Pot, TablePlayer } from '../types/poker';
+import { ChipDenomination, Pot, TablePlayer } from '../types/poker';
+import { ChipInventoryMap, partitionPotInventories } from './chipInventory';
 
 export interface PotCalculationResult {
   pots: Pot[];
@@ -152,4 +153,25 @@ export function calculatePots(players: TablePlayer[]): PotCalculationResult {
   const totalPot = pots.reduce((sum, pot) => sum + pot.amount, 0);
 
   return { pots, totalPot, unmatchedExcessByPlayer };
+}
+
+/**
+ * Calculates Main Pot and Side Pots and partitions `potInventory` into exact per-pot inventories.
+ */
+export function calculatePotsWithInventory(
+  players: TablePlayer[],
+  potInventory: ChipInventoryMap,
+  denominations: ChipDenomination[]
+): PotCalculationResult {
+  const base = calculatePots(players);
+  if (base.pots.length === 0) return base;
+
+  const partitioned = partitionPotInventories(potInventory, base.pots, denominations);
+  return {
+    ...base,
+    pots: base.pots.map((pot) => ({
+      ...pot,
+      chipInventory: partitioned[pot.id],
+    })),
+  };
 }

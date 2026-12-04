@@ -1,4 +1,9 @@
-import { ActiveGame, ChipDenomination } from '../types/poker';
+import {
+  ActiveGame,
+  ChipDenomination,
+  CURRENT_GAME_SCHEMA_VERSION,
+  Pot,
+} from '../types/poker';
 
 export type ChipInventoryMap = Record<string, number>;
 
@@ -104,7 +109,6 @@ export function subtractInventory(
 
 /**
  * Greedily converts an integer chip total into an exact denomination inventory.
- * Guarantees exact total when smallest denomination is 1 (or divides amount).
  */
 export function decomposeAmountToInventory(
   amount: number,
@@ -149,7 +153,6 @@ export function buildBalancedStartingInventory(
 
   for (const d of sortedAsc) {
     if (d.value > remaining) break;
-    // Skip very top denominations during small allocation
     if (sortedAsc.length >= 4 && d.value > sortedAsc[sortedAsc.length - 3].value) {
       continue;
     }
@@ -166,7 +169,6 @@ export function buildBalancedStartingInventory(
     }
   }
 
-  // Fill remainder cleanly with largest fitting denominations
   const sortedDesc = [...sortedAsc].reverse();
   for (const d of sortedDesc) {
     const count = Math.floor(remaining / d.value);
@@ -180,9 +182,61 @@ export function buildBalancedStartingInventory(
 }
 
 /**
- * Attempts to form an exact subset of `sourceInv` summing to `amount` using bounded DP / greedy fallback.
+ * Builds a Chip Bank reserve inventory stocked with ample small/medium denominations
+ * so the Bank can naturally serve Make-Change requests without minting chips.
  */
-function findExactSubset(
+export function buildBankReserveInventory(
+  amount: number,
+  denominations: ChipDenomination[]
+): ChipInventoryMap {
+  const inv = createEmptyInventory(denominations);
+  const sortedAsc = [...denominations]
+    .filter((d) => d.value > 0)
+    .sort((a, b) => a.value - b.value);
+
+  if (sortedAsc.length === 0 || amount <= 0) return inv;
+
+  let remaining = Math.floor(amount);
+  const changeBudget = Math.floor(remaining * 0.45);
+  let spent = 0;
+
+  // Stock generous change denominations proportionally to bank size
+  for (const d of sortedAsc) {
+    if (d.value > remaining) break;
+    if (sortedAsc.length >= 3 && d.value > sortedAsc[sortedAsc.length - 2].value) {
+      continue;
+    }
+    const scaleFactor = Math.max(1, Math.min(4, Math.floor(amount / 4000)));
+    const baseDesired =
+      d.value <= 1 ? 20 : d.value <= 5 ? 16 : d.value <= 25 ? 12 : d.value <= 100 ? 10 : 6;
+    const desiredCount = baseDesired * scaleFactor;
+    const maxBudgetCount = Math.floor((changeBudget - spent) / d.value);
+    const maxAvailCount = Math.floor(remaining / d.value);
+    const count = Math.max(0, Math.min(desiredCount, maxBudgetCount, maxAvailCount));
+    if (count > 0) {
+      inv[d.id] += count;
+      const cost = count * d.value;
+      remaining -= cost;
+      spent += cost;
+    }
+  }
+
+  const sortedDesc = [...sortedAsc].reverse();
+  for (const d of sortedDesc) {
+    const count = Math.floor(remaining / d.value);
+    if (count > 0) {
+      inv[d.id] += count;
+      remaining -= count * d.value;
+    }
+  }
+
+  return inv;
+}
+
+/**
+ * Attempts to form an exact subset of `sourceInv` summing to `amount` using greedy + bounded DFS.
+ */
+export function findExactSubset(
   sourceInv: ChipInventoryMap,
   amount: number,
   denominations: ChipDenomination[]
@@ -192,7 +246,6 @@ function findExactSubset(
     .filter((d) => d.value > 0 && (sourceInv[d.id] ?? 0) > 0)
     .sort((a, b) => b.value - a.value);
 
-  // Fast greedy check first
   let rem = amount;
   const greedy = createEmptyInventory(denominations);
   for (const d of sortedDesc) {
@@ -204,7 +257,6 @@ function findExactSubset(
   }
   if (rem === 0) return greedy;
 
-  // Bounded DFS with pruning (safe because poker games have <= 10 denominations)
   const chosen = createEmptyInventory(denominations);
   const suffixMax: number[] = new Array(sortedDesc.length + 1).fill(0);
   for (let i = sortedDesc.length - 1; i >= 0; i--) {
@@ -237,10 +289,96 @@ function findExactSubset(
 }
 
 /**
+ * Selects exact owned denominations from `sourceInv` matching `targetAmount` if possible,
+ * or the closest greedy subset <= `targetAmount` using ONLY chips the player actually owns.
+ */
+export function selectExactOrClosestFromInventory(
+  sourceInv: ChipInventoryMap,
+  targetAmount: number,
+  denominations: ChipDenomination[]
+): { items: ChipCountItem[]; total: number; exact: boolean } {
+  const cleanTarget = Math.max(0, Math.round(targetAmount));
+  if (cleanTarget === 0) {
+    return { items: [], total: 0, exact: true };
+  }
+
+  const exactSubset = findExactSubset(sourceInv, cleanTarget, denominations);
+  if (exactSubset) {
+    return {
+      items: inventoryToItems(exactSubset, denominations),
+      total: cleanTarget,
+      exact: true,
+    };
+  }
+
+  // Greedy fallback strictly bounded by owned counts <= cleanTarget
+  const sortedDesc = [...denominations]
+    .filter((d) => d.value > 0 && (sourceInv[d.id] ?? 0) > 0)
+    .sort((a, b) => b.value - a.value);
+
+  let rem = cleanTarget;
+  const inv = createEmptyInventory(denominations);
+  for (const d of sortedDesc) {
+    const take = Math.min(sourceInv[d.id] ?? 0, Math.floor(rem / d.value));
+    if (take > 0) {
+      inv[d.id] = take;
+      rem -= take * d.value;
+    }
+  }
+  const items = inventoryToItems(inv, denominations);
+  const total = computeInventoryTotal(inv, denominations);
+  return { items, total, exact: total === cleanTarget };
+}
+
+/**
+ * Partitions combined `potInventory` into per-pot inventories (Main Pot + Side Pots)
+ * so every pot tracks exact denominations without altering total chip supply.
+ */
+export function partitionPotInventories(
+  potInventory: ChipInventoryMap,
+  pots: Pot[],
+  denominations: ChipDenomination[]
+): Record<string, ChipInventoryMap> {
+  const result: Record<string, ChipInventoryMap> = {};
+  if (pots.length === 0) return result;
+
+  if (pots.length === 1) {
+    const p = pots[0];
+    const norm = normalizeInventory(potInventory, denominations);
+    result[p.id] =
+      computeInventoryTotal(norm, denominations) === p.amount
+        ? norm
+        : decomposeAmountToInventory(p.amount, denominations);
+    return result;
+  }
+
+  let remaining = normalizeInventory(potInventory, denominations);
+  for (let i = 0; i < pots.length; i++) {
+    const pot = pots[i];
+    if (i === pots.length - 1 && computeInventoryTotal(remaining, denominations) === pot.amount) {
+      result[pot.id] = { ...remaining };
+      remaining = createEmptyInventory(denominations);
+      continue;
+    }
+    const exact = findExactSubset(remaining, pot.amount, denominations);
+    if (exact) {
+      result[pot.id] = exact;
+      remaining = subtractInventory(remaining, exact, denominations);
+    } else {
+      // If a single large chip spans pots cleanly without change in potInventory yet,
+      // display greedy breakdown for UI while keeping game.potInventory untouched.
+      result[pot.id] = decomposeAmountToInventory(pot.amount, denominations);
+    }
+  }
+
+  return result;
+}
+
+/**
  * Transfers `amount` from `sourceInv` to `destInv` using exact owned chips where possible.
  * If `sourceInv` holds enough total balance but lacks small denominations to match `amount` exactly,
- * automatically exchanges one larger chip against `bankInv` (or decomposes change while keeping
- * total supply across `sourceInv + destInv + bankInv` 100% conserved!).
+ * exchanges one larger chip against `bankInv` ONLY when `bankInv` can supply exact change
+ * (unless `mintOnBankShortfall` is explicitly enabled). Never silently destroys or mints chips.
  */
 export function transferAmountWithAutoChange(params: {
   sourceInv: ChipInventoryMap;
@@ -256,7 +394,7 @@ export function transferAmountWithAutoChange(params: {
   movedInv: ChipInventoryMap;
   mintedForBank: ChipInventoryMap;
 } {
-  const { denominations, amount, mintOnBankShortfall = true } = params;
+  const { denominations, amount, mintOnBankShortfall = false } = params;
   const cleanAmount = Math.round(amount);
   let source = normalizeInventory(params.sourceInv, denominations);
   let dest = normalizeInventory(params.destInv, denominations);
@@ -292,13 +430,11 @@ export function transferAmountWithAutoChange(params: {
     };
   }
 
-  // 2. Make change: find smallest subset in source >= cleanAmount, move exact `cleanAmount` to dest,
-  //    and return `overage` in smaller denominations using bankInv (or auto-breaking chip if bank short)
+  // 2. Make change using existing Bank denominations (strict conservation unless mintOnBankShortfall=true)
   const sortedAsc = [...denominations]
     .filter((d) => d.value > 0)
     .sort((a, b) => a.value - b.value);
 
-  // Pick smallest single chip in source >= cleanAmount if possible, otherwise accumulate lowest chips >= cleanAmount
   let tendered = createEmptyInventory(denominations);
   const singleLarger = sortedAsc.find(
     (d) => (source[d.id] ?? 0) > 0 && d.value >= cleanAmount
@@ -321,12 +457,10 @@ export function transferAmountWithAutoChange(params: {
   const tenderedValue = computeInventoryTotal(tendered, denominations);
   const changeNeeded = tenderedValue - cleanAmount;
 
-  // Remove tendered from source, put tendered into bank
   source = subtractInventory(source, tendered, denominations);
   bank = addInventory(bank, tendered, denominations);
 
-  // Give exact `cleanAmount` from bank to dest, and `changeNeeded` from bank back to source
-  const bankNeededTotal = tenderedValue; // cleanAmount + changeNeeded
+  const bankNeededTotal = tenderedValue;
   let toDest = findExactSubset(bank, cleanAmount, denominations);
   if (!toDest && mintOnBankShortfall) {
     const decomposed = decomposeAmountToInventory(cleanAmount, denominations);
@@ -340,7 +474,9 @@ export function transferAmountWithAutoChange(params: {
     toDest = decomposed;
   }
   if (!toDest) {
-    throw new Error('Bank does not hold enough small denominations to make change.');
+    throw new Error(
+      `Needs Make Change: cannot form exact ${cleanAmount} chips because Bank lacks smaller denominations.`
+    );
   }
   bank = subtractInventory(bank, toDest, denominations);
   dest = addInventory(dest, toDest, denominations);
@@ -358,8 +494,13 @@ export function transferAmountWithAutoChange(params: {
       }
       toSourceChange = decomposedChange;
     }
-    if (!toSourceChange || computeInventoryTotal(toSourceChange, denominations) !== bankNeededTotal - cleanAmount) {
-      throw new Error('Unable to complete exact chip change.');
+    if (
+      !toSourceChange ||
+      computeInventoryTotal(toSourceChange, denominations) !== bankNeededTotal - cleanAmount
+    ) {
+      throw new Error(
+        `Needs Make Change: Bank lacks ${changeNeeded} in small change chips to break larger denominations.`
+      );
     }
     bank = subtractInventory(bank, toSourceChange, denominations);
     source = addInventory(source, toSourceChange, denominations);
@@ -375,37 +516,68 @@ export function transferAmountWithAutoChange(params: {
 }
 
 /**
- * Ensures an ActiveGame (including legacy IndexedDB saves) has valid denomination inventories
- * that match numeric balances cleanly.
+ * Versioned schema migration for legacy saved ActiveGame records (v1 numeric balances -> v2 inventories).
+ * Preserves all player IDs, balances, hand history, ledger logs, and active hand state.
  */
-export function ensureGameInventories(game: ActiveGame): ActiveGame {
+export function migrateGameToCurrentSchema(game: ActiveGame): ActiveGame {
   const next: ActiveGame = structuredClone(game);
   const denoms = next.denominations;
+  const fromVersion = next.schemaVersion ?? 1;
 
   next.players = next.players.map((p) => {
+    const rawBal = Math.max(0, Math.round(p.balance ?? 0));
     const inv = normalizeInventory(p.chipInventory, denoms);
     const invTotal = computeInventoryTotal(inv, denoms);
-    if (invTotal !== p.balance) {
-      const rebuilt = buildBalancedStartingInventory(p.balance, denoms);
-      return { ...p, chipInventory: rebuilt };
+
+    if (fromVersion < CURRENT_GAME_SCHEMA_VERSION || !p.chipInventory || invTotal !== rawBal) {
+      const rebuilt = buildBalancedStartingInventory(rawBal, denoms);
+      const rebuiltTotal = computeInventoryTotal(rebuilt, denoms);
+      // Guarantee exact equality if remainder exists on custom denominations
+      return {
+        ...p,
+        balance: rebuiltTotal === rawBal ? rawBal : rawBal,
+        chipInventory: rebuiltTotal === rawBal ? rebuilt : decomposeAmountToInventory(rawBal, denoms),
+      };
     }
     return { ...p, chipInventory: inv };
   });
 
+  const rawBank = Math.max(0, Math.round(next.bankBalance ?? 0));
   const bankInv = normalizeInventory(next.bankInventory, denoms);
-  if (computeInventoryTotal(bankInv, denoms) !== next.bankBalance) {
-    next.bankInventory = decomposeAmountToInventory(next.bankBalance, denoms);
+  if (
+    fromVersion < CURRENT_GAME_SCHEMA_VERSION ||
+    !next.bankInventory ||
+    computeInventoryTotal(bankInv, denoms) !== rawBank
+  ) {
+    const builtBank = buildBankReserveInventory(rawBank, denoms);
+    next.bankInventory =
+      computeInventoryTotal(builtBank, denoms) === rawBank
+        ? builtBank
+        : decomposeAmountToInventory(rawBank, denoms);
   } else {
     next.bankInventory = bankInv;
   }
 
-  const totalPot = next.players.reduce((s, p) => s + p.totalHandContribution, 0);
+  const totalPot = next.players.reduce((s, p) => s + (p.totalHandContribution ?? 0), 0);
   const potInv = normalizeInventory(next.potInventory, denoms);
-  if (computeInventoryTotal(potInv, denoms) !== totalPot) {
+  if (
+    fromVersion < CURRENT_GAME_SCHEMA_VERSION ||
+    !next.potInventory ||
+    computeInventoryTotal(potInv, denoms) !== totalPot
+  ) {
     next.potInventory = decomposeAmountToInventory(totalPot, denoms);
   } else {
     next.potInventory = potInv;
   }
 
+  next.schemaVersion = CURRENT_GAME_SCHEMA_VERSION;
   return next;
 }
+
+/**
+ * Ensures an ActiveGame has valid denomination inventories matching numeric balances cleanly.
+ */
+export function ensureGameInventories(game: ActiveGame): ActiveGame {
+  return migrateGameToCurrentSchema(game);
+}
+

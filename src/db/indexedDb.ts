@@ -1,15 +1,16 @@
-import { ensureGameInventories } from '../engine/chipInventory';
+import { migrateGameToCurrentSchema } from '../engine/chipInventory';
 import {
   ActiveGame,
   AppSettings,
   CompletedGameSummary,
+  CURRENT_GAME_SCHEMA_VERSION,
   DEFAULT_SETTINGS,
   PlayerProfile,
   PokerVaultBackup,
 } from '../types/poker';
 
 const DB_NAME = 'poker_vault_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORE_PLAYERS = 'players';
 const STORE_ACTIVE_GAME = 'activeGame';
@@ -25,7 +26,7 @@ function openDatabase(): Promise<IDBDatabase> {
 
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_PLAYERS)) {
         db.createObjectStore(STORE_PLAYERS, { keyPath: 'id' });
@@ -38,6 +39,22 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_SETTINGS)) {
         db.createObjectStore(STORE_SETTINGS);
+      }
+
+      // Lossless migration from v1 numeric balances to v2 denomination inventories
+      if (event.oldVersion > 0 && event.oldVersion < 2 && request.transaction) {
+        try {
+          const activeStore = request.transaction.objectStore(STORE_ACTIVE_GAME);
+          const getReq = activeStore.get('current');
+          getReq.onsuccess = () => {
+            const raw = getReq.result as ActiveGame | undefined;
+            if (raw && (!raw.schemaVersion || raw.schemaVersion < CURRENT_GAME_SCHEMA_VERSION)) {
+              activeStore.put(migrateGameToCurrentSchema(raw), 'current');
+            }
+          };
+        } catch {
+          // Defensive: loadAllVaultData also executes migrateGameToCurrentSchema
+        }
       }
     };
 
@@ -143,7 +160,7 @@ export async function loadAllVaultData(): Promise<LoadedVaultState> {
       const rawGame = (activeGameReq.result as ActiveGame) || null;
       resolve({
         players,
-        activeGame: rawGame ? ensureGameInventories(rawGame) : null,
+        activeGame: rawGame ? migrateGameToCurrentSchema(rawGame) : null,
         history,
         settings,
       });
@@ -217,7 +234,7 @@ export async function clearAllVaultData(): Promise<void> {
 export async function exportVaultBackup(): Promise<PokerVaultBackup> {
   const data = await loadAllVaultData();
   return {
-    version: 1,
+    version: CURRENT_GAME_SCHEMA_VERSION,
     exportedAt: Date.now(),
     players: data.players,
     activeGame: data.activeGame,
@@ -245,10 +262,10 @@ export function validateBackupPayload(raw: unknown): PokerVaultBackup {
     }
   }
   return {
-    version: typeof obj.version === 'number' ? obj.version : 1,
+    version: CURRENT_GAME_SCHEMA_VERSION,
     exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : Date.now(),
     players: obj.players as PlayerProfile[],
-    activeGame: obj.activeGame ? ensureGameInventories(obj.activeGame as ActiveGame) : null,
+    activeGame: obj.activeGame ? migrateGameToCurrentSchema(obj.activeGame as ActiveGame) : null,
     history: obj.history as CompletedGameSummary[],
     settings: {
       ...DEFAULT_SETTINGS,

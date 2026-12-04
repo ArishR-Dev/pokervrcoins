@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import { ArrowLeft, Award, CheckCircle2, Layers, ShieldAlert } from 'lucide-react';
 import { getSortedSeatedPlayers } from '../../engine/bettingEngine';
 import { confirmShowdownPayouts, PotWinnerSelection } from '../../engine/payoutEngine';
-import { calculatePots } from '../../engine/potCalculator';
+import { inventoryToItems } from '../../engine/chipInventory';
+import { calculatePotsWithInventory } from '../../engine/potCalculator';
 import { ActiveGame, AppSection, AppSettings, HandRecord } from '../../types/poker';
 import { formatChips } from '../../utils/format';
 import { ChipStack } from '../ui/PokerChip';
@@ -26,7 +27,10 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
   const [showdownOpen, setShowdownOpen] = React.useState(false);
 
   const sortedPlayers = useMemo(() => getSortedSeatedPlayers(game.players), [game.players]);
-  const potResult = useMemo(() => calculatePots(game.players), [game.players]);
+  const potResult = useMemo(
+    () => calculatePotsWithInventory(game.players, game.potInventory, game.denominations),
+    [game.players, game.potInventory, game.denominations]
+  );
 
   const handleConfirm = (selections: PotWinnerSelection[]) => {
     try {
@@ -136,14 +140,24 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
                     <ChipStack
                       amount={pot.amount}
                       denominations={game.denominations}
+                      inventory={pot.chipInventory}
                       appearance={settings.chipAppearance}
                       chipSize={28}
                       maxChips={4}
                       showTotal={false}
                     />
-                    <span className="font-mono-tabular text-xl font-bold text-[var(--gold-accent)]">
-                      {formatChips(pot.amount)}
-                    </span>
+                    <div className="text-right">
+                      <span className="font-mono-tabular text-xl font-bold text-[var(--gold-accent)]">
+                        {formatChips(pot.amount)}
+                      </span>
+                      {pot.chipInventory && (
+                        <span className="block font-mono-tabular text-[10px] text-[var(--text-muted)]">
+                          {inventoryToItems(pot.chipInventory, game.denominations)
+                            .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
+                            .join(' · ')}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

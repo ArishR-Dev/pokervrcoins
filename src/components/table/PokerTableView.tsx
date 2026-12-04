@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeftRight,
   Award,
   Check,
   Coins,
@@ -35,13 +36,15 @@ import {
 import {
   computeInventoryTotal,
   createEmptyInventory,
+  decomposeAmountToInventory,
   hasInventory,
   inventoryToItems,
   itemsToInventory,
   normalizeInventory,
+  selectExactOrClosestFromInventory,
 } from '../../engine/chipInventory';
 import { confirmShowdownPayouts, PotWinnerSelection, prepareNextHand } from '../../engine/payoutEngine';
-import { calculatePots } from '../../engine/potCalculator';
+import { calculatePotsWithInventory } from '../../engine/potCalculator';
 import { useViewportOrientation } from '../../hooks/useViewportOrientation';
 import {
   ActiveGame,
@@ -52,10 +55,11 @@ import {
   PlayerProfile,
   TablePlayer,
 } from '../../types/poker';
-import { breakDownIntoChips, formatChips, generateId } from '../../utils/format';
+import { formatChips, generateId } from '../../utils/format';
 import { ActiveChipDrag, DragChipItem, DropTargetInfo, useChipDrag } from '../chips/ChipDragProvider';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
+import { MakeChangeModal } from './MakeChangeModal';
 import { MidGamePlayersModal } from './MidGamePlayersModal';
 import { PlayerBettingZone } from './PlayerBettingZone';
 import { ShowdownModal } from './ShowdownModal';
@@ -83,6 +87,14 @@ interface ChipFlight {
   label?: string;
 }
 
+function clampToViewport(pt: { x: number; y: number }): { x: number; y: number } {
+  if (typeof window === 'undefined') return pt;
+  return {
+    x: Math.max(28, Math.min(window.innerWidth - 28, pt.x)),
+    y: Math.max(28, Math.min(window.innerHeight - 28, pt.y)),
+  };
+}
+
 function getAnchorCenter(anchor: string): { x: number; y: number } {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return { x: 200, y: 200 };
@@ -91,7 +103,7 @@ function getAnchorCenter(anchor: string): { x: number; y: number } {
   if (el instanceof HTMLElement) {
     const rect = el.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      return clampToViewport({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
     }
   }
   const potFallback =
@@ -99,7 +111,7 @@ function getAnchorCenter(anchor: string): { x: number; y: number } {
   if (potFallback instanceof HTMLElement) {
     const rect = potFallback.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      return clampToViewport({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
     }
   }
   return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -169,7 +181,10 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
     [game, activePlayer]
   );
 
-  const potCalc = useMemo(() => calculatePots(game.players), [game.players]);
+  const potCalc = useMemo(
+    () => calculatePotsWithInventory(game.players, game.potInventory, game.denominations),
+    [game.players, game.potInventory, game.denominations]
+  );
   const totalPot = useMemo(() => getTotalPotAmount(game), [game]);
   const { smallBlindPlayer, bigBlindPlayer } = useMemo(() => getBlindPositions(game), [game]);
 
@@ -187,8 +202,18 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
 
   const [showdownOpen, setShowdownOpen] = useState(false);
   const [manageSeatsOpen, setManageSeatsOpen] = useState(false);
+  const [makeChangeOpen, setMakeChangeOpen] = useState(false);
   const [chipFlights, setChipFlights] = useState<ChipFlight[]>([]);
   const [potPulseKey, setPotPulseKey] = useState(0);
+  const flightTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = flightTimersRef.current;
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     message: string;
@@ -381,21 +406,26 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
     };
   }, [activePlayer, validLimits, game.phase, stagedTotal]);
 
-  const launchAnchorFlight = useCallback(
+  const enqueueFlightPoints = useCallback(
     (
-      fromAnchor: string,
-      toAnchor: string,
+      fromPt: { x: number; y: number },
+      toPt: { x: number; y: number },
       amount: number,
       explicitChips?: ChipDenomination[],
-      label?: string
+      label?: string,
+      pulsePot = false
     ) => {
       if (!settings.animationsEnabled || amount <= 0) return;
-      const fromPt = getAnchorCenter(fromAnchor);
-      const toPt = getAnchorCenter(toAnchor);
       const visualChips =
         explicitChips && explicitChips.length > 0
           ? explicitChips.slice(0, 4)
-          : breakDownIntoChips(amount, game.denominations, 4).visualChips;
+          : inventoryToItems(
+              decomposeAmountToInventory(amount, game.denominations),
+              game.denominations
+            )
+              .slice(-4)
+              .map((i) => i.denomination);
+
       const id = generateId('fly');
       setChipFlights((prev) => [
         ...prev.slice(-8),
@@ -410,14 +440,53 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           label,
         },
       ]);
-      if (toAnchor === 'pot' || toAnchor.startsWith('side-pot')) {
+      if (pulsePot) {
         setPotPulseKey((k) => k + 1);
       }
-      setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        flightTimersRef.current.delete(timerId);
         setChipFlights((prev) => prev.filter((f) => f.id !== id));
       }, 650);
+      flightTimersRef.current.add(timerId);
     },
     [settings.animationsEnabled, game.denominations]
+  );
+
+  const launchAnchorFlight = useCallback(
+    (
+      fromAnchor: string,
+      toAnchor: string,
+      amount: number,
+      explicitChips?: ChipDenomination[],
+      label?: string
+    ) => {
+      if (!settings.animationsEnabled || amount <= 0) return;
+      const fromPt = getAnchorCenter(fromAnchor);
+      const toPt = getAnchorCenter(toAnchor);
+      const pulsePot =
+        toAnchor === 'pot' || toAnchor === 'main-pot' || toAnchor.startsWith('side-pot');
+      enqueueFlightPoints(fromPt, toPt, amount, explicitChips, label, pulsePot);
+    },
+    [settings.animationsEnabled, enqueueFlightPoints]
+  );
+
+  const schedulePostCommitFlight = useCallback(
+    (
+      fromPt: { x: number; y: number },
+      toAnchor: string,
+      amount: number,
+      explicitChips?: ChipDenomination[],
+      label?: string
+    ) => {
+      if (!settings.animationsEnabled || amount <= 0) return;
+      const pulsePot =
+        toAnchor === 'pot' || toAnchor === 'main-pot' || toAnchor.startsWith('side-pot');
+      window.requestAnimationFrame(() => {
+        const toPt = getAnchorCenter(toAnchor);
+        enqueueFlightPoints(fromPt, toPt, amount, explicitChips, label, pulsePot);
+      });
+    },
+    [settings.animationsEnabled, enqueueFlightPoints]
   );
 
   const addChipsToStaging = useCallback(
@@ -505,17 +574,26 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
     (targetAmount: number) => {
       if (!activePlayer) return;
       const clamped = Math.min(activePlayer.balance, Math.max(0, Math.round(targetAmount)));
-      const { items } = breakDownIntoChips(clamped, game.denominations, 12);
+      const selected = selectExactOrClosestFromInventory(
+        activePlayerInv,
+        clamped,
+        game.denominations
+      );
+      if (clamped > 0 && !selected.exact) {
+        onError(
+          `Staged ${formatChips(selected.total)} using owned chips. Use "Make Change" if you need exact denominations for ${formatChips(clamped)}.`
+        );
+      }
       const map: Record<string, number> = {};
       const hist: string[] = [];
-      for (const it of items) {
+      for (const it of selected.items) {
         map[it.denomination.id] = it.count;
         for (let i = 0; i < it.count; i++) hist.push(it.denomination.id);
       }
       setStagedChips(map);
       setStagedHistory(hist);
     },
-    [activePlayer, game.denominations]
+    [activePlayer, activePlayerInv, game.denominations, onError]
   );
 
   const triggerSeatToPotFlight = useCallback(
@@ -583,6 +661,16 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
             return { valid: false, reason: 'Drop player chips here to return to Bank' };
           }
           const sender = game.players.find((p) => p.profileId === drag.sourceId);
+          if (
+            game.phase === 'betting' &&
+            sender &&
+            (sender.status === 'active' || sender.status === 'all-in')
+          ) {
+            return {
+              valid: false,
+              reason: 'Cannot return chips to Bank while active in live hand',
+            };
+          }
           const senderInv =
             activePlayer?.profileId === drag.sourceId
               ? activeAvailableInv
@@ -803,6 +891,9 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
     actionInFlightRef.current = true;
     try {
       const prevBal = activePlayer.balance;
+      const fromPt = getAnchorCenter(
+        options?.fromBettingArea ? 'betting-area' : `player-${activePlayer.profileId}`
+      );
       const updated = applyBettingAction(
         game,
         activePlayer.profileId,
@@ -814,18 +905,21 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
       const committed = Math.max(0, prevBal - (afterPlayer?.balance ?? prevBal));
 
       if (committed > 0) {
-        const nextPots = calculatePots(updated.players).pots;
-        const targetAnchor = nextPots.length > 1 ? 'side-pot-1' : 'pot';
-        if (options?.fromBettingArea) {
-          launchAnchorFlight('betting-area', targetAnchor, committed);
-        } else {
-          triggerSeatToPotFlight(
-            activePlayer.profileId,
-            committed,
-            targetAnchor,
-            nextPots.length > 1 ? 'Side Pot' : undefined
-          );
-        }
+        const nextPots = calculatePotsWithInventory(
+          updated.players,
+          updated.potInventory,
+          updated.denominations
+        ).pots;
+        const targetAnchor =
+          nextPots.length > 1 ? `side-pot-${nextPots.length - 1}` : 'main-pot';
+        const movedDenoms = options?.explicitItems?.map((i) => i.denomination);
+        schedulePostCommitFlight(
+          fromPt,
+          targetAnchor,
+          committed,
+          movedDenoms,
+          nextPots.length > 1 ? `Side Pot ${nextPots.length - 1}` : undefined
+        );
       }
 
       setStagedChips({});
@@ -893,11 +987,25 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
   const handleShowdownConfirm = (selections: PotWinnerSelection[]) => {
     try {
       const { updatedGame, handRecord } = confirmShowdownPayouts(game, selections);
+      const capturedOrigins = handRecord.payouts.map((pay) => {
+        const potAnchor =
+          pay.potId === 'pot-main' ? 'main-pot' : pay.potId.replace('pot-side-', 'side-pot-');
+        return getAnchorCenter(potAnchor);
+      });
       setShowdownOpen(false);
       if (settings.animationsEnabled) {
-        handRecord.payouts.forEach((pay) => {
+        handRecord.payouts.forEach((pay, idx) => {
           if (pay.amount > 0) {
-            launchAnchorFlight('pot', `player-${pay.playerId}`, pay.amount, undefined, pay.potName);
+            const payDenoms = pay.chipItems
+              ?.map((ci) => game.denominations.find((d) => d.id === ci.denominationId))
+              .filter((d): d is ChipDenomination => Boolean(d));
+            schedulePostCommitFlight(
+              capturedOrigins[idx],
+              `player-${pay.playerId}`,
+              pay.amount,
+              payDenoms,
+              pay.potName
+            );
           }
         });
       }
@@ -937,6 +1045,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         sourceLabel: player.name,
         items: availableItems,
         totalAmount: availableTotal,
+        isFullStack: true,
       });
       return;
     }
@@ -1195,7 +1304,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 <ChipStack
                   amount={pot.amount}
                   denominations={game.denominations}
-                  inventory={potCalc.pots.length === 1 ? game.potInventory : undefined}
+                  inventory={pot.chipInventory}
                   appearance={settings.chipAppearance}
                   chipSize={compact ? 22 : idx === 0 ? 32 : 26}
                   maxChips={compact ? 4 : 5}
@@ -1211,6 +1320,13 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                   <span className={`font-mono-tabular font-bold text-[#E6C665] ${compact ? 'text-sm' : 'text-base'}`}>
                     {formatChips(pot.amount)}
                   </span>
+                  {!compact && pot.chipInventory && (
+                    <span className="block font-mono-tabular text-[9px] text-[#B8B3A8]">
+                      {inventoryToItems(pot.chipInventory, game.denominations)
+                        .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
+                        .join(' · ')}
+                    </span>
+                  )}
                 </div>
               </div>
             ))
@@ -1693,6 +1809,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                                     sourceLabel: activePlayer.name,
                                     items: dragItems,
                                     totalAmount: dragAmt,
+                                    isFullStack: isAllMode,
                                   });
                                 }
                           }
@@ -1725,6 +1842,52 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                     );
                   })}
                 </div>
+
+                {!bundleMode && dragMultiplier === 'all' && activeAvailableItems.length > 0 && (
+                  <div className="rounded-xl border border-[#D4AF37]/50 bg-[#D4AF37]/12 p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                    <div
+                      onPointerDown={(e) =>
+                        startDrag(e, {
+                          sourceKind: 'player',
+                          sourceId: activePlayer.profileId,
+                          sourceLabel: activePlayer.name,
+                          items: activeAvailableItems,
+                          totalAmount: effectiveActiveBalance,
+                          isFullStack: true,
+                        })
+                      }
+                      className="touch-none cursor-grab active:cursor-grabbing flex items-center gap-2.5 rounded-lg bg-black/40 border border-[#D4AF37] px-3 py-1.5 flex-1 min-w-[200px]"
+                    >
+                      <ChipStack
+                        amount={effectiveActiveBalance}
+                        denominations={game.denominations}
+                        inventory={activeAvailableInv}
+                        appearance={settings.chipAppearance}
+                        chipSize={26}
+                        maxChips={5}
+                        showTotal={false}
+                        compact
+                      />
+                      <div className="min-w-0">
+                        <span className="block font-mono-tabular text-xs font-bold text-[#E6C665]">
+                          Drag Entire Stack · {formatChips(effectiveActiveBalance)} chips
+                        </span>
+                        <span className="block text-[10px] text-[#E2DFD7] font-mono-tabular">
+                          {activeAvailableItems
+                            .map((it) => `${it.count}×${formatChips(it.denomination.value)}`)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDragMultiplier(1)}
+                      className="rounded-lg border border-white/20 px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
 
                 {bundleMode && (
                   <div className="rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 p-2.5 flex flex-wrap items-center justify-between gap-2.5">
@@ -2059,6 +2222,16 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
 
           <button
             type="button"
+            onClick={() => setMakeChangeOpen(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            title="Make Change with Chip Bank"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span className="hidden sm:inline">Change</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setManageSeatsOpen(true)}
             className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
             title="Manage Seats, Sit Out & Rebuys"
@@ -2388,6 +2561,21 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         }}
         onError={onError}
         onClose={() => setManageSeatsOpen(false)}
+      />
+
+      <MakeChangeModal
+        open={makeChangeOpen}
+        game={game}
+        settings={settings}
+        defaultPlayerId={activePlayer?.profileId}
+        onApplyGame={(updated, flight) => {
+          if (flight) {
+            launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
+          }
+          onUpdateGame(updated, 'chip');
+        }}
+        onError={onError}
+        onClose={() => setMakeChangeOpen(false)}
       />
 
       <ShowdownModal

@@ -4,7 +4,8 @@ import {
   computeEqualSplitAmounts,
   PotWinnerSelection,
 } from '../../engine/payoutEngine';
-import { calculatePots } from '../../engine/potCalculator';
+import { inventoryToItems } from '../../engine/chipInventory';
+import { calculatePotsWithInventory } from '../../engine/potCalculator';
 import { ActiveGame } from '../../types/poker';
 import { formatChips } from '../../utils/format';
 
@@ -21,7 +22,10 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
   onConfirmPayouts,
   onClose,
 }) => {
-  const { pots, totalPot } = useMemo(() => calculatePots(game.players), [game.players]);
+  const { pots, totalPot } = useMemo(
+    () => calculatePotsWithInventory(game.players, game.potInventory, game.denominations),
+    [game.players, game.potInventory, game.denominations]
+  );
 
   const [selections, setSelections] = useState<PotWinnerSelection[]>([]);
   const [error, setError] = useState('');
@@ -169,6 +173,14 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                       {pot.eligiblePlayerIds.length} eligible non-folded player
                       {pot.eligiblePlayerIds.length === 1 ? '' : 's'}
                     </p>
+                    {pot.chipInventory && (
+                      <p className="text-[11px] font-mono-tabular text-[var(--text-secondary)] mt-0.5">
+                        Chips:{' '}
+                        {inventoryToItems(pot.chipInventory, game.denominations)
+                          .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
+                          .join(' · ')}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right">
                     <span className="font-mono-tabular text-lg font-bold text-[var(--gold-accent)]">

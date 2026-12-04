@@ -655,6 +655,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                               sourceLabel: p.name,
                               items: ownedItems,
                               totalAmount: p.balance,
+                              isFullStack: true,
                             });
                             return;
                           }

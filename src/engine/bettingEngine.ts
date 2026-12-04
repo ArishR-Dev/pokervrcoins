@@ -326,7 +326,7 @@ function movePlayerChipsToPot(
     bankInv: next.bankInventory,
     amount: cleanAmount,
     denominations: denoms,
-    mintOnBankShortfall: true,
+    mintOnBankShortfall: false,
   });
 
   const mintedVal = computeInventoryTotal(res.mintedForBank, denoms);
@@ -368,7 +368,7 @@ function refundPotChipsToPlayer(
     bankInv: next.bankInventory,
     amount: cleanAmount,
     denominations: denoms,
-    mintOnBankShortfall: true,
+    mintOnBankShortfall: false,
   });
 
   const mintedVal = computeInventoryTotal(res.mintedForBank, denoms);

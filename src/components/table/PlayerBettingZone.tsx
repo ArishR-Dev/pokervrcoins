@@ -147,6 +147,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
         sourceLabel: player.name,
         items: availableItems,
         totalAmount: effectiveBalance,
+        isFullStack: true,
       });
       return;
     }
@@ -395,6 +396,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                               sourceLabel: player.name,
                               items: availableItems,
                               totalAmount: effectiveBalance,
+                              isFullStack: true,
                             });
                           } else {
                             onStartDrag(e, {
@@ -437,6 +439,43 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             );
           })}
         </div>
+
+        {multiplier === 'all' && !bundleMode && controlsEnabled && availableItems.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/12 px-2.5 py-1.5 text-xs">
+            <div
+              onPointerDown={(e) => startSeatDrag(e, true)}
+              className="touch-none cursor-grab active:cursor-grabbing flex items-center gap-2 min-w-0 flex-1"
+            >
+              <ChipStack
+                amount={effectiveBalance}
+                denominations={game.denominations}
+                inventory={availableInv}
+                appearance={settings.chipAppearance}
+                chipSize={22}
+                maxChips={4}
+                showTotal={false}
+                compact
+              />
+              <div className="min-w-0">
+                <span className="block font-mono-tabular font-bold text-[#E6C665]">
+                  Drag Entire Stack: {formatChips(effectiveBalance)}
+                </span>
+                <span className="block text-[10px] text-[#E2DFD7] truncate">
+                  {availableItems
+                    .map((it) => `${it.count}×${formatChips(it.denomination.value)}`)
+                    .join(' · ')}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMultiplier(1)}
+              className="rounded border border-white/20 px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         {bundleMode && controlsEnabled && bundleItems.length > 0 && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2.5 py-1 text-xs">

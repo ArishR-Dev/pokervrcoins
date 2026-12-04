@@ -276,7 +276,7 @@ export function collectChipsToBank(
       bankInv: next.bankInventory,
       amount: cleanAmount,
       denominations: denoms,
-      mintOnBankShortfall: true,
+      mintOnBankShortfall: false,
     });
 
     const extraMinted = computeInventoryTotal(res.mintedForBank, denoms);
@@ -371,7 +371,7 @@ export function transferChipsBetweenPlayers(
       bankInv: next.bankInventory,
       amount: cleanAmount,
       denominations: denoms,
-      mintOnBankShortfall: true,
+      mintOnBankShortfall: false,
     });
 
     const extraMinted = computeInventoryTotal(res.mintedForBank, denoms);

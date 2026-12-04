@@ -73,6 +73,7 @@ export interface Pot {
   amount: number;
   eligiblePlayerIds: string[];
   capPerPlayer: number;
+  chipInventory?: Record<string, number>;
 }
 
 export type LedgerTransactionType =
@@ -124,6 +125,7 @@ export interface PotPayoutRecord {
   playerId: string;
   playerName: string;
   amount: number;
+  chipItems?: Array<{ denominationId: string; value: number; count: number }>;
 }
 
 export interface HandRecord {
@@ -137,14 +139,18 @@ export interface HandRecord {
   actions: HandActionRecord[];
 }
 
+export const CURRENT_GAME_SCHEMA_VERSION = 2;
+
 export interface ActiveGame {
   id: string;
+  schemaVersion?: number;
   startedAt: number;
   startingStack: number;
   totalChipSupply: number;
   bankBalance: number;
   bankInventory: Record<string, number>;
   potInventory: Record<string, number>;
+  potInventories?: Record<string, Record<string, number>>;
   denominations: ChipDenomination[];
   bettingConfig: BettingConfig;
   players: TablePlayer[];

@@ -13,7 +13,7 @@ import {
   ensureGameInventories,
   transferAmountWithAutoChange,
 } from './chipInventory';
-import { calculatePots } from './potCalculator';
+import { calculatePotsWithInventory } from './potCalculator';
 
 export interface PotWinnerSelection {
   potId: string;
@@ -78,7 +78,11 @@ export function confirmShowdownPayouts(
 ): { updatedGame: ActiveGame; handRecord: HandRecord } {
   const next = ensureGameInventories(game);
   const denoms = next.denominations;
-  const { pots, totalPot } = calculatePots(next.players);
+  const { pots, totalPot } = calculatePotsWithInventory(
+    next.players,
+    next.potInventory,
+    denoms
+  );
 
   if (pots.length === 0) {
     throw new Error('There are no chips in the pot to distribute.');
@@ -139,13 +143,8 @@ export function confirmShowdownPayouts(
         bankInv: next.bankInventory,
         amount: amt,
         denominations: denoms,
-        mintOnBankShortfall: true,
+        mintOnBankShortfall: false,
       });
-
-      const extraMinted = computeInventoryTotal(res.mintedForBank, denoms);
-      if (extraMinted > 0) {
-        next.totalChipSupply += extraMinted;
-      }
 
       next.potInventory = res.sourceInv;
       winner.chipInventory = res.destInv;
@@ -155,12 +154,21 @@ export function confirmShowdownPayouts(
 
       totalDistributed += amt;
 
+      const payoutChipItems = denoms
+        .filter((d) => (res.movedInv[d.id] ?? 0) > 0)
+        .map((d) => ({
+          denominationId: d.id,
+          value: d.value,
+          count: res.movedInv[d.id] ?? 0,
+        }));
+
       allPayouts.push({
         potId: pot.id,
         potName: pot.name,
         playerId: winner.profileId,
         playerName: winner.name,
         amount: amt,
+        chipItems: payoutChipItems,
       });
 
       next.ledger.push({
@@ -172,13 +180,7 @@ export function confirmShowdownPayouts(
         toEntity: winner.profileId,
         amount: amt,
         note: `${winner.name} won ${amt} from ${pot.name}`,
-        chipItems: denoms
-          .filter((d) => (res.movedInv[d.id] ?? 0) > 0)
-          .map((d) => ({
-            denominationId: d.id,
-            value: d.value,
-            count: res.movedInv[d.id] ?? 0,
-          })),
+        chipItems: payoutChipItems,
       });
     }
   }

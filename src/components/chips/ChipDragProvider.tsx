@@ -19,6 +19,7 @@ export interface ActiveChipDrag {
   clientX: number;
   clientY: number;
   pointerType?: string;
+  isFullStack?: boolean;
 }
 
 export interface DropTargetInfo {
@@ -36,6 +37,7 @@ interface ChipDragContextValue {
     e: React.PointerEvent,
     payload: Omit<ActiveChipDrag, 'clientX' | 'clientY'>
   ) => void;
+  cancelDrag: () => void;
   registerValidator: (
     fn: (drag: ActiveChipDrag, target: DropTargetInfo) => { valid: boolean; reason?: string }
   ) => () => void;
@@ -160,6 +162,15 @@ export const ChipDragProvider: React.FC<{
     [evaluateHover]
   );
 
+  const cancelDrag = useCallback(() => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setActiveDrag(null);
+    setHoveredTarget(null);
+    setIsHoveredValid(false);
+    setHoveredReason(null);
+  }, []);
+
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
       const curr = dragRef.current;
@@ -191,24 +202,23 @@ export const ChipDragProvider: React.FC<{
       setHoveredReason(null);
     };
 
-    const handleCancel = () => {
-      if (!dragRef.current) return;
-      dragRef.current = null;
-      setActiveDrag(null);
-      setHoveredTarget(null);
-      setIsHoveredValid(false);
-      setHoveredReason(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        cancelDrag();
+      }
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handleCancel);
+    window.addEventListener('pointercancel', cancelDrag);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handleCancel);
+      window.removeEventListener('pointercancel', cancelDrag);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [evaluateHover]);
+  }, [evaluateHover, cancelDrag]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || !activeDrag) return;
@@ -260,6 +270,7 @@ export const ChipDragProvider: React.FC<{
         isHoveredValid,
         hoveredReason,
         startDrag,
+        cancelDrag,
         registerValidator,
         registerDropHandler,
       }}
@@ -299,7 +310,7 @@ export const ChipDragProvider: React.FC<{
 
           {/* Denomination & Total Badge */}
           <div
-            className={`rounded-lg border px-2.5 py-1 text-center shadow-xl backdrop-blur-md ${
+            className={`max-w-[260px] rounded-lg border px-2.5 py-1.5 text-center shadow-xl backdrop-blur-md ${
               hoveredTarget
                 ? isHoveredValid
                   ? 'border-emerald-400 bg-[#0D2117]/95 text-emerald-100'
@@ -308,24 +319,27 @@ export const ChipDragProvider: React.FC<{
             }`}
           >
             <div className="font-mono-tabular text-xs font-bold text-[#E6C665]">
+              {activeDrag.isFullStack ? 'Entire Stack · ' : ''}
               {formatChips(activeDrag.totalAmount)} chips{' '}
               <span className="text-[10px] font-normal text-[#B8B3A8]">
                 ({totalDraggedCount} {totalDraggedCount === 1 ? 'chip' : 'chips'})
               </span>
             </div>
-            <div className="text-[10px] text-[#B8B3A8] whitespace-nowrap">
+            <div className="text-[10px] text-[#E2DFD7] flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 mt-0.5">
+              {activeDrag.items.map((i) => (
+                <span key={i.denomination.id} className="font-mono-tabular">
+                  {i.count}×{formatChips(i.denomination.value)}
+                </span>
+              ))}
+            </div>
+            <div className="text-[10px] text-[#B8B3A8] mt-0.5 whitespace-nowrap">
               {hoveredTarget
                 ? isHoveredValid
                   ? `Drop on ${hoveredTarget.label}`
                   : hoveredReason || `Cannot drop on ${hoveredTarget.label}`
-                : activeDrag.items.length <= 3
-                ? activeDrag.items
-                    .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
-                    .join(' + ')
-                : `${activeDrag.items
-                    .slice(0, 2)
-                    .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
-                    .join(' + ')} +${activeDrag.items.length - 2} more`}
+                : isTouchDrag
+                ? 'Release outside targets to cancel'
+                : 'Release outside or Esc to cancel'}
             </div>
           </div>
         </div>
