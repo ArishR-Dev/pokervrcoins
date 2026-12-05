@@ -738,6 +738,14 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         }
 
         if (drag.sourceKind === 'player' && target.kind === 'bank') {
+          const sender = game.players.find((p) => p.profileId === drag.sourceId);
+          if (
+            game.phase === 'betting' &&
+            sender &&
+            (sender.status === 'active' || sender.status === 'all-in')
+          ) {
+            throw new Error('Cannot return chips to Bank while active in live hand.');
+          }
           if (activePlayer?.profileId === drag.sourceId && stagedTotal > 0) {
             clearStagedChips();
           }

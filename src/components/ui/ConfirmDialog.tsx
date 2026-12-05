@@ -14,12 +14,12 @@ export const ToastContainer: React.FC<{
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div className="fixed top-14 left-3 right-3 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm z-[60] flex flex-col gap-2 pointer-events-none">
       {toasts.map((t) => (
         <div
           key={t.id}
           role="alert"
-          className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur-sm ${
+          className={`pointer-events-none flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur-sm ${
             t.type === 'error'
               ? 'border-red-500/40 bg-[#1F1214]/95 text-red-100'
               : t.type === 'success'
@@ -38,7 +38,7 @@ export const ToastContainer: React.FC<{
           <button
             type="button"
             onClick={() => onDismiss(t.id)}
-            className="text-white/50 hover:text-white p-0.5 cursor-pointer"
+            className="pointer-events-auto text-white/50 hover:text-white p-0.5 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

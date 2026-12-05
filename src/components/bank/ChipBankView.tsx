@@ -933,7 +933,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                     className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 font-mono-tabular text-sm font-bold text-[var(--text-primary)]"
                   />
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {[100, 500, 1000, game.startingStack].map((preset) => (
+                    {Array.from(new Set([100, 500, 1000, game.startingStack])).map((preset) => (
                       <button
                         key={preset}
                         type="button"

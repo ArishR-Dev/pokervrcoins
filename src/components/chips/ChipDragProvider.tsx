@@ -191,7 +191,12 @@ export const ChipDragProvider: React.FC<{
       if (!curr) return;
 
       const evalResult = evaluateHover(curr, e.clientX, e.clientY);
-      if (evalResult && evalResult.target && dropHandlerRef.current) {
+      if (
+        evalResult &&
+        evalResult.target &&
+        evalResult.validation.valid &&
+        dropHandlerRef.current
+      ) {
         dropHandlerRef.current(curr, evalResult.target);
       }
 
