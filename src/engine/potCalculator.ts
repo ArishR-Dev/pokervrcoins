@@ -7,21 +7,40 @@ export interface PotCalculationResult {
   unmatchedExcessByPlayer: Array<{ playerId: string; playerName: string; amount: number }>;
 }
 
+export interface PotCalculationOptions {
+  /**
+   * When true (betting has ended / Showdown reached), any unmatched excess bet
+   * above the second-highest contributor is always identified for refund even if
+   * another player technically has chips remaining (e.g. host forced Showdown).
+   */
+  isShowdown?: boolean;
+}
+
 /**
  * Calculates Main Pot, Side Pots, and Unmatched Excess Bet Refunds accurately.
  *
  * Rules enforced:
- * 1. Folded players' contributions remain in the pot, but folded players are NEVER eligible to win.
- * 2. If one player's totalHandContribution exceeds the highest contribution of ALL OTHER players
- *    (when betting has concluded or a single player over-bet an all-in), the unmatched excess
- *    cannot be contested and is identified for refund.
- * 3. Consecutive slices with the identical set of eligible players are merged cleanly.
+ * 1. Heads-up (2-player) hands NEVER create Side Pots. Only a single Main Pot exists,
+ *    and unmatched excess contributions are returned automatically once betting cannot
+ *    continue or at Showdown.
+ * 2. Folded players' contributions remain in the pot, but folded players are NEVER eligible to win.
+ * 3. For 3–8 player hands, Side Pots are created at genuine all-in cap boundaries,
+ *    preserving folded dead-money tiers and merging slices with identical eligible sets.
  */
-export function calculatePots(players: TablePlayer[]): PotCalculationResult {
+export function calculatePots(
+  players: TablePlayer[],
+  options: PotCalculationOptions = {}
+): PotCalculationResult {
   const contributors = players.filter((p) => p.totalHandContribution > 0);
   if (contributors.length === 0) {
     return { pots: [], totalPot: 0, unmatchedExcessByPlayer: [] };
   }
+
+  // Players participating in this hand (active, all-in, folded, or contributed before sitting out)
+  const handParticipants = players.filter(
+    (p) => p.status !== 'sitting-out' || p.totalHandContribution > 0
+  );
+  const isHeadsUpHand = handParticipants.length <= 2;
 
   // Determine unmatched excess (chips above the second-highest contributor across all players)
   const sortedContribs = [...contributors].sort(
@@ -38,14 +57,13 @@ export function calculatePots(players: TablePlayer[]): PotCalculationResult {
     const highest = sortedContribs[0];
     const secondHighest = sortedContribs[1];
     if (highest.totalHandContribution > secondHighest.totalHandContribution) {
-      // Only treat as unmatched if highest is non-folded and all other non-folded players are all-in or <= secondHighest
       const otherNonFoldedCanAct = players.some(
         (p) =>
           p.profileId !== highest.profileId &&
           p.status === 'active' &&
           p.balance > 0
       );
-      if (!otherNonFoldedCanAct) {
+      if (options.isShowdown || !otherNonFoldedCanAct) {
         const excess = highest.totalHandContribution - secondHighest.totalHandContribution;
         unmatchedExcessByPlayer.push({
           playerId: highest.profileId,
@@ -62,35 +80,75 @@ export function calculatePots(players: TablePlayer[]): PotCalculationResult {
     (p) => p.status !== 'folded' && (effectiveContribs.get(p.profileId) ?? 0) > 0
   );
 
-  // Edge case: everyone folded or no non-folded contributors with >0 (shouldn't happen normally)
-  if (nonFolded.length === 0) {
+  // Heads-up rule (2 players): NEVER create a Side Pot — single Main Pot only
+  if (isHeadsUpHand) {
     const total = Array.from(effectiveContribs.values()).reduce((s, v) => s + v, 0);
-    const activeSurvivors = players.filter((p) => p.status !== 'folded');
+    const maxCap = Math.max(0, ...Array.from(effectiveContribs.values()));
+    const eligibleSurvivors =
+      nonFolded.length > 0
+        ? nonFolded
+        : handParticipants.filter((p) => p.status !== 'folded' && p.status !== 'sitting-out');
+
     return {
-      pots: total > 0
-        ? [
-            {
-              id: 'pot-main',
-              name: 'Main Pot',
-              amount: total,
-              eligiblePlayerIds: activeSurvivors.map((p) => p.profileId),
-              capPerPlayer: total,
-            },
-          ]
-        : [],
+      pots:
+        total > 0
+          ? [
+              {
+                id: 'pot-main',
+                name: 'Main Pot',
+                amount: total,
+                eligiblePlayerIds: eligibleSurvivors.map((p) => p.profileId),
+                capPerPlayer: maxCap,
+              },
+            ]
+          : [],
       totalPot: total,
       unmatchedExcessByPlayer,
     };
   }
 
-  const levels = Array.from(
+  // Edge case: everyone folded or no non-folded contributors with >0
+  if (nonFolded.length === 0) {
+    const total = Array.from(effectiveContribs.values()).reduce((s, v) => s + v, 0);
+    const activeSurvivors = players.filter(
+      (p) => p.status !== 'folded' && p.status !== 'sitting-out'
+    );
+    return {
+      pots:
+        total > 0
+          ? [
+              {
+                id: 'pot-main',
+                name: 'Main Pot',
+                amount: total,
+                eligiblePlayerIds: activeSurvivors.map((p) => p.profileId),
+                capPerPlayer: total,
+              },
+            ]
+          : [],
+      totalPot: total,
+      unmatchedExcessByPlayer,
+    };
+  }
+
+  const allLevels = Array.from(
     new Set(nonFolded.map((p) => effectiveContribs.get(p.profileId) ?? 0))
   )
     .filter((v) => v > 0)
     .sort((a, b) => a - b);
 
-  // Also check if a folded player contributed MORE than max non-folded effective contrib
-  const maxNonFoldedLevel = levels[levels.length - 1] ?? 0;
+  const maxNonFoldedLevel = allLevels[allLevels.length - 1] ?? 0;
+
+  // Only split into a Side Pot boundary at levels where at least one non-folded player is capped (all-in / 0 balance)
+  const allInLevels = new Set(
+    nonFolded
+      .filter((p) => p.status === 'all-in' || p.balance === 0)
+      .map((p) => effectiveContribs.get(p.profileId) ?? 0)
+  );
+  const levels = allLevels.filter(
+    (lvl) => lvl === maxNonFoldedLevel || allInLevels.has(lvl)
+  );
+
   const rawSlices: Array<{ amount: number; eligiblePlayerIds: string[]; cap: number }> = [];
 
   let prevLevel = 0;
@@ -104,7 +162,7 @@ export function calculatePots(players: TablePlayer[]): PotCalculationResult {
       }
     }
     const eligibleIds = nonFolded
-      .filter((p) => (effectiveContribs.get(p.profileId) ?? 0) >= level)
+      .filter((p) => (effectiveContribs.get(p.profileId) ?? 0) > prevLevel)
       .map((p) => p.profileId);
 
     if (sliceAmount > 0 && eligibleIds.length > 0) {
@@ -161,9 +219,10 @@ export function calculatePots(players: TablePlayer[]): PotCalculationResult {
 export function calculatePotsWithInventory(
   players: TablePlayer[],
   potInventory: ChipInventoryMap,
-  denominations: ChipDenomination[]
+  denominations: ChipDenomination[],
+  options: PotCalculationOptions = {}
 ): PotCalculationResult {
-  const base = calculatePots(players);
+  const base = calculatePots(players, options);
   if (base.pots.length === 0) return base;
 
   const partitioned = partitionPotInventories(potInventory, base.pots, denominations);

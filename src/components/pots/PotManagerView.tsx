@@ -28,8 +28,11 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
 
   const sortedPlayers = useMemo(() => getSortedSeatedPlayers(game.players), [game.players]);
   const potResult = useMemo(
-    () => calculatePotsWithInventory(game.players, game.potInventory, game.denominations),
-    [game.players, game.potInventory, game.denominations]
+    () =>
+      calculatePotsWithInventory(game.players, game.potInventory, game.denominations, {
+        isShowdown: game.phase === 'showdown',
+      }),
+    [game.players, game.potInventory, game.denominations, game.phase]
   );
 
   const handleConfirm = (selections: PotWinnerSelection[]) => {

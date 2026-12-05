@@ -23,7 +23,10 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
   onClose,
 }) => {
   const { pots, totalPot } = useMemo(
-    () => calculatePotsWithInventory(game.players, game.potInventory, game.denominations),
+    () =>
+      calculatePotsWithInventory(game.players, game.potInventory, game.denominations, {
+        isShowdown: true,
+      }),
     [game.players, game.potInventory, game.denominations]
   );
 

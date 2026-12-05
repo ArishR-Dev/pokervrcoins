@@ -6,7 +6,7 @@ import {
   TablePlayer,
 } from '../types/poker';
 import { generateId } from '../utils/format';
-import { findNextSeat, getSortedSeatedPlayers } from './bettingEngine';
+import { finalizeHandToShowdown, findNextSeat, getSortedSeatedPlayers } from './bettingEngine';
 import {
   computeInventoryTotal,
   createEmptyInventory,
@@ -76,12 +76,20 @@ export function confirmShowdownPayouts(
   game: ActiveGame,
   selections: PotWinnerSelection[]
 ): { updatedGame: ActiveGame; handRecord: HandRecord } {
-  const next = ensureGameInventories(game);
+  if (game.phase === 'hand-complete') {
+    throw new Error('Payouts for this hand have already been distributed.');
+  }
+
+  let next = ensureGameInventories(game);
+  if (next.phase !== 'showdown') {
+    next = finalizeHandToShowdown(next);
+  }
   const denoms = next.denominations;
   const { pots, totalPot } = calculatePotsWithInventory(
     next.players,
     next.potInventory,
-    denoms
+    denoms,
+    { isShowdown: true }
   );
 
   if (pots.length === 0) {

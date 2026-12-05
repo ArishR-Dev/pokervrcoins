@@ -486,6 +486,10 @@ export function postBlindsAndAntes(game: ActiveGame): ActiveGame {
  */
 export function startBettingDirectly(game: ActiveGame): ActiveGame {
   const next = ensureGameInventories(game);
+  const canActCount = next.players.filter((p) => p.status === 'active' && p.balance > 0).length;
+  if (canActCount === 0) {
+    return finalizeHandToShowdown(next);
+  }
   next.phase = 'betting';
   next.activeSeatIndex = getFirstToActSeat(next, true);
   return next;
@@ -555,22 +559,25 @@ export function postManualForcedBet(
 }
 
 export function finalizeHandToShowdown(game: ActiveGame): ActiveGame {
-  const potResult = calculatePots(game.players);
+  const next = ensureGameInventories(game);
+  if (next.phase === 'showdown' || next.phase === 'hand-complete') {
+    return next;
+  }
+
+  const potResult = calculatePots(next.players, { isShowdown: true });
   if (potResult.unmatchedExcessByPlayer.length > 0) {
     for (const refund of potResult.unmatchedExcessByPlayer) {
-      const p = game.players.find((pl) => pl.profileId === refund.playerId);
-      if (p) {
-        const chipItems = refundPotChipsToPlayer(game, p, refund.amount);
-        p.totalHandContribution -= refund.amount;
-        if (p.currentRoundBet >= refund.amount) {
-          p.currentRoundBet -= refund.amount;
-        }
+      const p = next.players.find((pl) => pl.profileId === refund.playerId);
+      if (p && refund.amount > 0) {
+        const chipItems = refundPotChipsToPlayer(next, p, refund.amount);
+        p.totalHandContribution = Math.max(0, p.totalHandContribution - refund.amount);
+        p.currentRoundBet = Math.max(0, p.currentRoundBet - refund.amount);
         if (p.status === 'all-in' && p.balance > 0) {
           p.status = 'active';
         }
-        game.ledger.push(
+        next.ledger.push(
           recordTx(
-            game,
+            next,
             'excess-refund',
             'POT',
             p.profileId,
@@ -581,11 +588,13 @@ export function finalizeHandToShowdown(game: ActiveGame): ActiveGame {
         );
       }
     }
-    game.pendingExcessRefunds = potResult.unmatchedExcessByPlayer;
+    next.pendingExcessRefunds = potResult.unmatchedExcessByPlayer;
+  } else {
+    next.pendingExcessRefunds = [];
   }
-  game.phase = 'showdown';
-  game.activeSeatIndex = null;
-  return game;
+  next.phase = 'showdown';
+  next.activeSeatIndex = null;
+  return next;
 }
 
 function isBettingRoundComplete(game: ActiveGame): boolean {
