@@ -53,6 +53,10 @@ interface PlayerBettingZoneProps {
   onRequestFold: () => void;
   onRequestAllIn: () => void;
   onError: (msg: string) => void;
+  isOpponentReadOnly?: boolean;
+  onlineConnected?: boolean;
+  isYou?: boolean;
+  isHostBadge?: boolean;
 }
 
 export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
@@ -85,6 +89,10 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
   onRequestFold,
   onRequestAllIn,
   onError,
+  isOpponentReadOnly = false,
+  onlineConnected = true,
+  isYou = false,
+  isHostBadge = false,
 }) => {
   const [multiplier, setMultiplier] = useState<1 | 2 | 5 | 'all'>(1);
   const [bundleMode, setBundleMode] = useState(false);
@@ -118,14 +126,14 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
     ? Math.max(0, computeInventoryTotal(availableInv, game.denominations))
     : player.balance;
   const isBettingActive = game.phase === 'betting';
-  const controlsEnabled = isBettingActive && isTurn && Boolean(validLimits);
+  const controlsEnabled = !isOpponentReadOnly && isBettingActive && isTurn && Boolean(validLimits);
 
   const isTargeted = hoveredTarget?.kind === 'player' && hoveredTarget.id === player.profileId;
   const canAcceptDrop =
     Boolean(activeDrag) &&
     ((activeDrag?.sourceKind === 'player' && activeDrag.sourceId !== player.profileId) ||
       activeDrag?.sourceKind === 'bank' ||
-      (activeDrag?.sourceKind === 'betting-area' && isTurn));
+      (activeDrag?.sourceKind === 'betting-area' && isTurn && !isOpponentReadOnly));
 
   const bundleItems = game.denominations
     .map((d) => ({ denomination: d, count: bundleMap[d.id] ?? 0 }))
@@ -146,6 +154,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
       : 'Ready';
 
   const startSeatDrag = (e: React.PointerEvent, forceAllStack = false) => {
+    if (isOpponentReadOnly) return;
     if (effectiveBalance <= 0 || availableItems.length === 0) return;
 
     if (forceAllStack || multiplier === 'all') {
@@ -261,6 +270,12 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             >
               {player.name}
             </span>
+            {isHostBadge && (
+              <span className="text-[9px] font-semibold text-[#D4AF37] shrink-0">★</span>
+            )}
+            {!onlineConnected && (
+              <span className="text-[9px] font-semibold text-amber-400 shrink-0">Offline</span>
+            )}
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {isDealer && (
@@ -302,9 +317,17 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
           </div>
           {effectiveBalance > 0 && (
             <div
-              onPointerDown={(e) => startSeatDrag(e, true)}
-              title={`Drag ${player.name}'s entire ${formatChips(effectiveBalance)} stack`}
-              className="touch-none cursor-grab active:cursor-grabbing p-0.5 rounded hover:bg-white/5 shrink-0"
+              onPointerDown={isOpponentReadOnly ? undefined : (e) => startSeatDrag(e, true)}
+              title={
+                isOpponentReadOnly
+                  ? `${player.name}: ${formatChips(effectiveBalance)} chips`
+                  : `Drag ${player.name}'s entire ${formatChips(effectiveBalance)} stack`
+              }
+              className={`${
+                isOpponentReadOnly
+                  ? 'p-0.5 shrink-0'
+                  : 'touch-none cursor-grab active:cursor-grabbing p-0.5 rounded hover:bg-white/5 shrink-0'
+              }`}
             >
               <ChipStack
                 amount={effectiveBalance}
@@ -344,7 +367,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
           </span>
         </div>
 
-        {showManualForcedButtons && onManualForcedPost && (
+        {showManualForcedButtons && onManualForcedPost && !isOpponentReadOnly && (
           <div className="flex flex-wrap gap-1 pt-0.5">
             {game.bettingConfig.smallBlind > 0 && !player.postedBlind && (
               <button
@@ -423,7 +446,18 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               }`}
             >
               {player.name}
+              {isYou ? ' (You)' : ''}
             </h2>
+            {isHostBadge && (
+              <span className="rounded bg-[#D4AF37]/15 border border-[#D4AF37]/35 px-1 py-0.5 text-[9px] font-semibold text-[#D4AF37] shrink-0">
+                Host
+              </span>
+            )}
+            {!onlineConnected && (
+              <span className="rounded bg-amber-500/15 border border-amber-500/35 px-1 py-0.5 text-[9px] font-semibold text-amber-400 shrink-0">
+                Offline
+              </span>
+            )}
             {isDealer && (
               <span
                 title="Dealer"

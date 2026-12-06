@@ -3,6 +3,7 @@ import {
   CompletedGamePlayerSummary,
   CompletedGameSummary,
   LedgerTransaction,
+  SessionClosureReason,
 } from '../types/poker';
 import { generateId } from '../utils/format';
 import {
@@ -602,17 +603,28 @@ export function createAuditedAdjustment(
   return next;
 }
 
-export function buildCompletedGameSummary(game: ActiveGame): CompletedGameSummary {
-  const endedAt = Date.now();
-  const totalPotsAwarded = game.completedHands.reduce((s, h) => s + h.totalPot, 0);
-  const largestPot = game.completedHands.reduce((m, h) => Math.max(m, h.totalPot), 0);
+export interface BuildCompletedSummaryOptions {
+  closureReason?: SessionClosureReason;
+  endedAt?: number;
+  unfinishedHandRefunded?: boolean;
+  unfinishedHandNumber?: number;
+}
 
-  const playerSummaries: CompletedGamePlayerSummary[] = game.players.map((p) => {
-    const addedFromBank = game.ledger
+export function buildCompletedGameSummary(
+  game: ActiveGame,
+  options?: BuildCompletedSummaryOptions
+): CompletedGameSummary {
+  const normalized = ensureGameInventories(game);
+  const endedAt = options?.endedAt ?? Date.now();
+  const totalPotsAwarded = normalized.completedHands.reduce((s, h) => s + h.totalPot, 0);
+  const largestPot = normalized.completedHands.reduce((m, h) => Math.max(m, h.totalPot), 0);
+
+  const playerSummaries: CompletedGamePlayerSummary[] = normalized.players.map((p) => {
+    const addedFromBank = normalized.ledger
       .filter((tx) => tx.type === 'bank-distribute' && tx.toEntity === p.profileId)
       .reduce((s, tx) => s + tx.amount, 0);
 
-    const returnedToBank = game.ledger
+    const returnedToBank = normalized.ledger
       .filter(
         (tx) =>
           (tx.type === 'bank-collect' || tx.type === 'bank-return') &&
@@ -620,7 +632,7 @@ export function buildCompletedGameSummary(game: ActiveGame): CompletedGameSummar
       )
       .reduce((s, tx) => s + tx.amount, 0);
 
-    const playerHandWins = game.completedHands.filter((h) =>
+    const playerHandWins = normalized.completedHands.filter((h) =>
       h.payouts.some((pay) => pay.playerId === p.profileId && pay.amount > 0)
     );
     const biggestPotWon = playerHandWins.reduce((max, h) => {
@@ -641,30 +653,42 @@ export function buildCompletedGameSummary(game: ActiveGame): CompletedGameSummar
       totalAddedFromBank: addedFromBank,
       totalReturnedToBank: returnedToBank,
       finalBalance: p.balance,
+      finalChipInventory: normalizeInventory(p.chipInventory, normalized.denominations),
       netProfit,
       handsWon: playerHandWins.length,
       biggestPotWon,
     };
   });
 
-  const maxProfit = Math.max(...playerSummaries.map((ps) => ps.netProfit));
+  const maxProfit =
+    playerSummaries.length > 0 ? Math.max(...playerSummaries.map((ps) => ps.netProfit)) : 0;
   const topWinners = playerSummaries.filter((ps) => ps.netProfit === maxProfit);
 
   return {
-    id: game.id,
-    startedAt: game.startedAt,
+    id: normalized.id,
+    startedAt: normalized.startedAt,
     endedAt,
-    bettingFormat: game.bettingConfig.format,
-    smallBlind: game.bettingConfig.smallBlind,
-    bigBlind: game.bettingConfig.bigBlind,
-    ante: game.bettingConfig.ante,
-    handsPlayed: game.completedHands.length,
+    closureReason: options?.closureReason ?? 'manual',
+    unfinishedHandRefunded: Boolean(options?.unfinishedHandRefunded),
+    ...(options?.unfinishedHandRefunded && options?.unfinishedHandNumber !== undefined
+      ? { unfinishedHandNumber: options.unfinishedHandNumber }
+      : {}),
+    bankFinalBalance: normalized.bankBalance,
+    bankFinalInventory: normalizeInventory(normalized.bankInventory, normalized.denominations),
+    totalChipSupply: normalized.totalChipSupply,
+    denominations: normalized.denominations,
+    bettingFormat: normalized.bettingConfig.format,
+    smallBlind: normalized.bettingConfig.smallBlind,
+    bigBlind: normalized.bettingConfig.bigBlind,
+    ante: normalized.bettingConfig.ante,
+    handsPlayed: normalized.completedHands.length,
     totalPotsAwarded,
     largestPot,
     topWinnerIds: topWinners.map((w) => w.profileId),
     topWinnerNames: topWinners.map((w) => w.name),
     players: playerSummaries,
-    hands: game.completedHands,
+    hands: normalized.completedHands,
+    ledger: [...normalized.ledger],
   };
 }
 

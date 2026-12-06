@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Sparkles, X } from 'lucide-react';
 import { makeChangeWithBank } from '../../engine/bankEngine';
 import {
+  ChipCountItem,
   findExactSubset,
   normalizeInventory,
   subtractInventory,
@@ -15,9 +16,15 @@ interface MakeChangeModalProps {
   game: ActiveGame;
   settings: AppSettings;
   defaultPlayerId?: string;
+  lockedPlayerId?: string;
   onApplyGame: (
     updated: ActiveGame,
     flight?: { from: string; toPlayerId: string; amount: number }
+  ) => void;
+  onSubmitRemote?: (
+    playerId: string,
+    giveItems: ChipCountItem[],
+    receiveItems: ChipCountItem[]
   ) => void;
   onError: (msg: string) => void;
   onClose: () => void;
@@ -28,20 +35,24 @@ export const MakeChangeModal: React.FC<MakeChangeModalProps> = ({
   game,
   settings,
   defaultPlayerId,
+  lockedPlayerId,
   onApplyGame,
+  onSubmitRemote,
   onError,
   onClose,
 }) => {
-  const [playerId, setPlayerId] = useState(defaultPlayerId || game.players[0]?.profileId || '');
+  const [playerId, setPlayerId] = useState(
+    lockedPlayerId || defaultPlayerId || game.players[0]?.profileId || ''
+  );
   const [giveMap, setGiveMap] = useState<Record<string, number>>({});
   const [receiveMap, setReceiveMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!open) return;
-    setPlayerId(defaultPlayerId || game.players[0]?.profileId || '');
+    setPlayerId(lockedPlayerId || defaultPlayerId || game.players[0]?.profileId || '');
     setGiveMap({});
     setReceiveMap({});
-  }, [open, defaultPlayerId, game.players]);
+  }, [open, lockedPlayerId, defaultPlayerId, game.players]);
 
   const player = useMemo(
     () => game.players.find((p) => p.profileId === playerId) ?? game.players[0],
@@ -116,7 +127,7 @@ export const MakeChangeModal: React.FC<MakeChangeModalProps> = ({
       );
 
     if (!subset) {
-      onError('Bank lacks enough small denominations to auto-break that amount.');
+      onError('Insufficient chip denominations in Bank to auto-break that amount.');
       return;
     }
     setReceiveMap(subset);
@@ -125,11 +136,15 @@ export const MakeChangeModal: React.FC<MakeChangeModalProps> = ({
   const handleExchange = () => {
     try {
       const updated = makeChangeWithBank(game, player.profileId, giveItems, receiveItems);
-      onApplyGame(updated, {
-        from: 'bank',
-        toPlayerId: player.profileId,
-        amount: giveTotal,
-      });
+      if (onSubmitRemote) {
+        onSubmitRemote(player.profileId, giveItems, receiveItems);
+      } else {
+        onApplyGame(updated, {
+          from: 'bank',
+          toPlayerId: player.profileId,
+          amount: giveTotal,
+        });
+      }
       onClose();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Unable to make change.');
@@ -168,11 +183,12 @@ export const MakeChangeModal: React.FC<MakeChangeModalProps> = ({
             </label>
             <select
               value={player.profileId}
+              disabled={Boolean(lockedPlayerId)}
               onChange={(e) => {
                 setPlayerId(e.target.value);
                 setGiveMap({});
               }}
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-75"
             >
               {game.players.map((p) => (
                 <option key={p.profileId} value={p.profileId}>

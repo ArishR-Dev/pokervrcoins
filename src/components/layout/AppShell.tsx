@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Coins,
+  Flag,
+  Globe,
   History,
   LayoutDashboard,
   Menu,
@@ -10,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ActiveGame, AppSection } from '../../types/poker';
+import { ActiveGame, AppSection, OnlineRoomPublicView } from '../../types/poker';
 import { formatChips } from '../../utils/format';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 
@@ -18,6 +20,8 @@ interface AppShellProps {
   activeSection: AppSection;
   onNavigate: (section: AppSection) => void;
   activeGame: ActiveGame | null;
+  onlineRoom?: OnlineRoomPublicView | null;
+  onRequestEndSession?: () => void;
   children: React.ReactNode;
 }
 
@@ -35,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'table', label: 'Poker Table', icon: Trophy, requiresActiveGame: true },
   { id: 'pots', label: 'Pot Manager', icon: Trophy, requiresActiveGame: true },
   { id: 'bank', label: 'Chip Bank', icon: Coins, requiresActiveGame: true },
+  { id: 'online-lobby', label: 'Online Table', icon: Globe },
   { id: 'players', label: 'Players', icon: Users },
   { id: 'history', label: 'Game History', icon: History },
   { id: 'settings', label: 'Settings', icon: Settings },
@@ -44,6 +49,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeSection,
   onNavigate,
   activeGame,
+  onlineRoom,
+  onRequestEndSession,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -55,6 +62,15 @@ export const AppShell: React.FC<AppShellProps> = ({
   });
 
   const handleNav = (id: AppSection) => {
+    if (
+      id === 'online-lobby' &&
+      onlineRoom &&
+      (onlineRoom.status === 'playing' || onlineRoom.status === 'paused')
+    ) {
+      onNavigate('online-table');
+      setMobileMenuOpen(false);
+      return;
+    }
     onNavigate(id);
     setMobileMenuOpen(false);
   };
@@ -65,7 +81,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       : { label: 'Chip Bank', action: () => handleNav('bank') }
     : { label: 'Start New Game', action: () => handleNav('start-game') };
 
-  const isTableView = activeSection === 'table';
+  const isTableView = activeSection === 'table' || activeSection === 'online-table';
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-hidden">
@@ -89,19 +105,29 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={() => handleNav('dashboard')}
-              className="font-display text-lg sm:text-xl font-bold tracking-wider text-[var(--gold-accent)] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer group"
             >
-              POKER VAULT
+              <span
+                aria-hidden="true"
+                className="w-6 h-6 rounded-full border border-[#D4AF37]/75 bg-[#0E3F29] flex items-center justify-center font-display text-[11px] font-bold text-[#E6C665] shadow-xs group-hover:border-[#E6C665] transition-colors"
+              >
+                C
+              </span>
+              <span className="font-display text-lg sm:text-xl font-bold tracking-[0.2em] text-[var(--gold-accent)]">
+                CHIPORA
+              </span>
             </button>
           </div>
 
           {/* Zone 2: Clean Single-Line Navigation Links */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-6 text-sm font-medium"
+            className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-medium"
           >
             {visibleItems.map((item) => {
-              const isActive = activeSection === item.id;
+              const isActive =
+                activeSection === item.id ||
+                (item.id === 'online-lobby' && activeSection === 'online-table');
               return (
                 <button
                   key={item.id}
@@ -119,9 +145,20 @@ export const AppShell: React.FC<AppShellProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Primary Action + Install if applicable */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Primary Action + Session End Control */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <PWAInstallButton compact />
+            {activeGame && onRequestEndSession && (
+              <button
+                type="button"
+                onClick={onRequestEndSession}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="End Active Poker Session"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                <span>End Session</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={primaryCta.action}
@@ -142,9 +179,14 @@ export const AppShell: React.FC<AppShellProps> = ({
           />
           <aside className="relative z-10 w-72 max-w-[85vw] bg-[var(--bg-surface)] border-r border-[var(--border-subtle)] flex flex-col p-5">
             <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
-              <span className="font-display text-lg font-bold tracking-wider text-[var(--gold-accent)]">
-                POKER VAULT
-              </span>
+              <div>
+                <span className="block font-display text-lg font-bold tracking-[0.2em] text-[var(--gold-accent)]">
+                  CHIPORA
+                </span>
+                <span className="block text-[9px] font-semibold tracking-[0.2em] uppercase text-[var(--text-muted)] mt-0.5">
+                  YOUR GAME. YOUR TABLE.
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -185,6 +227,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                 );
               })}
             </nav>
+
+            {activeGame && onRequestEndSession && (
+              <div className="pb-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onRequestEndSession();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500/20 cursor-pointer"
+                >
+                  <Flag className="w-4 h-4 shrink-0" />
+                  <span>End Session</span>
+                </button>
+              </div>
+            )}
 
             <div className="pt-4 border-t border-[var(--border-subtle)]">
               <PWAInstallButton />

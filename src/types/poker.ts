@@ -6,7 +6,9 @@ export type AppSection =
   | 'bank'
   | 'pots'
   | 'history'
-  | 'settings';
+  | 'settings'
+  | 'online-lobby'
+  | 'online-table';
 
 export type BettingFormat = 'no-limit' | 'pot-limit' | 'fixed-limit' | 'custom';
 
@@ -76,6 +78,8 @@ export interface Pot {
   chipInventory?: Record<string, number>;
 }
 
+export type SessionClosureReason = 'manual' | 'inactivity-2h';
+
 export type LedgerTransactionType =
   | 'initial-buyin'
   | 'bank-distribute'
@@ -93,6 +97,7 @@ export type LedgerTransactionType =
   | 'fold'
   | 'all-in'
   | 'excess-refund'
+  | 'session-end-refund'
   | 'payout'
   | 'audit-adjustment';
 
@@ -145,6 +150,7 @@ export interface ActiveGame {
   id: string;
   schemaVersion?: number;
   startedAt: number;
+  lastActivityAt?: number;
   startingStack: number;
   totalChipSupply: number;
   bankBalance: number;
@@ -178,6 +184,7 @@ export interface CompletedGamePlayerSummary {
   totalAddedFromBank: number;
   totalReturnedToBank: number;
   finalBalance: number;
+  finalChipInventory?: Record<string, number>;
   netProfit: number;
   handsWon: number;
   biggestPotWon: number;
@@ -187,6 +194,13 @@ export interface CompletedGameSummary {
   id: string;
   startedAt: number;
   endedAt: number;
+  closureReason?: SessionClosureReason;
+  unfinishedHandRefunded?: boolean;
+  unfinishedHandNumber?: number;
+  bankFinalBalance?: number;
+  bankFinalInventory?: Record<string, number>;
+  totalChipSupply?: number;
+  denominations?: ChipDenomination[];
   bettingFormat: BettingFormat;
   smallBlind: number;
   bigBlind: number;
@@ -198,7 +212,270 @@ export interface CompletedGameSummary {
   topWinnerNames: string[];
   players: CompletedGamePlayerSummary[];
   hands: HandRecord[];
+  ledger?: LedgerTransaction[];
+  isOnline?: boolean;
+  roomId?: string;
+  roomName?: string;
+  hostPlayerId?: string;
+  hostName?: string;
+  reconnectionEvents?: OnlineAuditEvent[];
+  hostTransferEvents?: OnlineAuditEvent[];
 }
+
+export type OnlineRoomStatus = 'lobby' | 'playing' | 'paused' | 'closed';
+
+export interface OnlinePlayerPresence {
+  playerId: string;
+  name: string;
+  avatarColor: string;
+  seatIndex: number;
+  connected: boolean;
+  ready: boolean;
+  joinedAt: number;
+  lastSeenAt: number;
+  disconnectedAt?: number;
+  isHost: boolean;
+}
+
+export type OnlineAuditEventKind =
+  | 'room-created'
+  | 'player-joined'
+  | 'player-reconnected'
+  | 'player-disconnected'
+  | 'game-started'
+  | 'paused'
+  | 'resumed'
+  | 'host-transferred'
+  | 'invite-regenerated'
+  | 'invite-revoked'
+  | 'code-regenerated'
+  | 'code-revoked'
+  | 'board-note-updated'
+  | 'session-closed';
+
+export interface OnlineAuditEvent {
+  id: string;
+  timestamp: number;
+  kind: OnlineAuditEventKind;
+  actorId?: string;
+  actorName?: string;
+  message: string;
+}
+
+export interface ChipFlightBroadcast {
+  id: string;
+  fromAnchor: string;
+  toAnchor: string;
+  amount: number;
+  denominationIds?: string[];
+  label?: string;
+}
+
+export interface OnlineRoomConfig {
+  roomName: string;
+  maxPlayers: number;
+  startingStack: number;
+  bankReserveMultiplier: number;
+  denominations: ChipDenomination[];
+  bettingConfig: BettingConfig;
+}
+
+export interface OnlineRoomPublicView {
+  roomId: string;
+  roomName: string;
+  status: OnlineRoomStatus;
+  hostPlayerId: string;
+  hostName: string;
+  maxPlayers: number;
+  config: OnlineRoomConfig;
+  inviteToken?: string;
+  inviteRevoked: boolean;
+  roomCode?: string;
+  roomCodeRevoked?: boolean;
+  createdAt: number;
+  startedAt?: number;
+  endedAt?: number;
+  lastActivityAt: number;
+  boardNote: string;
+  pausedReason?: string;
+  presences: OnlinePlayerPresence[];
+  game: ActiveGame | null;
+  events: OnlineAuditEvent[];
+  closureReason?: SessionClosureReason;
+}
+
+export interface OnlineInvitePreview {
+  roomId: string;
+  roomName: string;
+  hostName: string;
+  status: OnlineRoomStatus;
+  maxPlayers: number;
+  seatedCount: number;
+  availableSeats: number;
+  startingStack: number;
+  bettingFormat: BettingFormat;
+  smallBlind: number;
+  bigBlind: number;
+  ante: number;
+  seatedNames: string[];
+  canJoin: boolean;
+  joinBlockedReason?: string;
+}
+
+export interface OnlinePlayerCredentials {
+  roomId: string;
+  roomName: string;
+  playerId: string;
+  playerToken: string;
+  playerName: string;
+  isHost: boolean;
+  hostRecoveryCode?: string;
+  lastJoinedAt: number;
+}
+
+export interface OnlineCreateRoomPayload {
+  hostName: string;
+  hostAvatarColor?: string;
+  roomName: string;
+  maxPlayers: number;
+  startingStack: number;
+  bankReserveMultiplier: number;
+  denominations: ChipDenomination[];
+  bettingConfig: BettingConfig;
+}
+
+export interface OnlineChipCountInput {
+  denominationId: string;
+  count: number;
+}
+
+export type WsClientMessage =
+  | {
+      type: 'auth';
+      roomId: string;
+      playerToken: string;
+    }
+  | {
+      type: 'ping';
+      ts: number;
+    }
+  | {
+      type: 'action';
+      actionId: string;
+      payload:
+        | { kind: 'set-ready'; ready: boolean }
+        | { kind: 'keep-alive' }
+        | { kind: 'host-start-game' }
+        | { kind: 'host-post-blinds' }
+        | { kind: 'host-start-betting' }
+        | { kind: 'host-advance-round'; forceShowdown?: boolean }
+        | {
+            kind: 'host-showdown-payout';
+            selections: Array<{
+              potId: string;
+              mode: 'equal' | 'custom';
+              winnerIds: string[];
+              customAmounts: Record<string, number>;
+              oddChipOrderIds?: string[];
+            }>;
+          }
+        | { kind: 'host-next-hand' }
+        | { kind: 'host-pause'; reason?: string }
+        | { kind: 'host-resume' }
+        | { kind: 'host-board-note'; note: string }
+        | { kind: 'host-sit-out'; targetPlayerId: string; sittingOut: boolean }
+        | { kind: 'host-rebuy'; targetPlayerId: string; amount: number; mintIfBankShort?: boolean }
+        | { kind: 'host-remove-seat'; targetPlayerId: string }
+        | {
+            kind: 'host-bank-distribute';
+            targetPlayerId: string;
+            amount: number;
+            mintIfBankShort?: boolean;
+            note?: string;
+          }
+        | {
+            kind: 'host-bank-collect';
+            targetPlayerId: string;
+            amount: number;
+            isFullReturn?: boolean;
+            note?: string;
+          }
+        | { kind: 'host-transfer'; newHostPlayerId: string }
+        | { kind: 'claim-host-recovery'; recoveryCode: string }
+        | { kind: 'host-regenerate-invite' }
+        | { kind: 'host-revoke-invite'; revoked: boolean }
+        | { kind: 'host-regenerate-code' }
+        | { kind: 'host-revoke-code'; revoked: boolean }
+        | { kind: 'host-end-session' }
+        | {
+            kind: 'manual-forced-post';
+            targetPlayerId: string;
+            forcedKind: 'ante' | 'small-blind' | 'big-blind';
+          }
+        | {
+            kind: 'bet-action';
+            betAction: 'check' | 'bet' | 'call' | 'raise' | 'fold' | 'all-in';
+            amount?: number;
+            explicitItems?: OnlineChipCountInput[];
+            fromBettingArea?: boolean;
+          }
+        | {
+            kind: 'make-change';
+            giveItems: OnlineChipCountInput[];
+            receiveItems: OnlineChipCountInput[];
+          };
+    };
+
+export type WsServerMessage =
+  | {
+      type: 'pong';
+      ts: number;
+      serverNow: number;
+    }
+  | {
+      type: 'auth:ok';
+      room: OnlineRoomPublicView;
+      playerId: string;
+      serverNow: number;
+    }
+  | {
+      type: 'room:state';
+      room: OnlineRoomPublicView;
+      flights?: ChipFlightBroadcast[];
+      toast?: {
+        level: 'success' | 'info' | 'warning' | 'error';
+        title: string;
+        description?: string;
+        dedupeKey?: string;
+      };
+      serverNow: number;
+    }
+  | {
+      type: 'action:ack';
+      actionId: string;
+      ok: boolean;
+      error?: string;
+    }
+  | {
+      type: 'room:inactivity-warning';
+      roomId: string;
+      remainingMs: number;
+      hasActiveHand: boolean;
+      activePotTotal: number;
+    }
+  | {
+      type: 'room:closed';
+      roomId: string;
+      summary: CompletedGameSummary;
+      closureReason: SessionClosureReason;
+      unfinishedHandRefunded: boolean;
+      refundedTotal: number;
+    }
+  | {
+      type: 'error';
+      code: string;
+      message: string;
+    };
 
 export interface AppSettings {
   soundEnabled: boolean;

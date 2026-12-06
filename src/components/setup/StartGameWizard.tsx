@@ -250,6 +250,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
       id: gameId,
       schemaVersion: CURRENT_GAME_SCHEMA_VERSION,
       startedAt: now,
+      lastActivityAt: now,
       startingStack: tablePlayers[0]?.startingStack ?? startingStack,
       totalChipSupply: actualSupply,
       bankBalance: actualBankBalance,

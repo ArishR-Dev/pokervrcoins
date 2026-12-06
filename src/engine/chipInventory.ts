@@ -570,6 +570,7 @@ export function migrateGameToCurrentSchema(game: ActiveGame): ActiveGame {
     next.potInventory = potInv;
   }
 
+  next.lastActivityAt = next.lastActivityAt ?? next.handStartedAt ?? next.startedAt;
   next.schemaVersion = CURRENT_GAME_SCHEMA_VERSION;
   return next;
 }

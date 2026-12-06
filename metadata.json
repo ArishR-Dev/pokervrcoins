@@ -1,6 +1,6 @@
 {
-  "name": "POKER VAULT",
-  "description": "Private local-first casino chip bank, betting engine, and pot manager for live tabletop poker.",
+  "name": "CHIPORA",
+  "description": "YOUR GAME. YOUR TABLE. Private local-first poker chip bank, betting ledger, and pot manager for live tabletop play.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

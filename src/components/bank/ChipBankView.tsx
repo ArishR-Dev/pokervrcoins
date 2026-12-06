@@ -26,6 +26,7 @@ import {
 import { ActiveGame, AppSection, AppSettings } from '../../types/poker';
 import { formatChips, formatDateTime } from '../../utils/format';
 import { ActiveChipDrag, DropTargetInfo, useChipDrag } from '../chips/ChipDragProvider';
+import { ToastPayload, ToastType } from '../ui/ConfirmDialog';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
 
 interface ChipBankViewProps {
@@ -33,7 +34,7 @@ interface ChipBankViewProps {
   settings: AppSettings;
   onUpdateGame: (game: ActiveGame, sound?: 'chip' | 'click') => void;
   onNavigate: (section: AppSection) => void;
-  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  onNotify: (input: string | ToastPayload, type?: ToastType) => void;
 }
 
 type BankMode = 'distribute' | 'collect' | 'transfer' | 'return' | 'change';
@@ -183,7 +184,11 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
           setBankBundle({});
           onUpdateGame(updated, 'chip');
-          onNotify(`Issued ${formatChips(drag.totalAmount)} to ${target.label}.`, 'success');
+          onNotify({
+            type: 'success',
+            title: 'Chips distributed successfully',
+            description: `Issued ${formatChips(drag.totalAmount)} to ${target.label}.`,
+          });
           return;
         }
 
@@ -198,10 +203,11 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           );
           setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
           onUpdateGame(updated, 'chip');
-          onNotify(
-            `Transferred ${formatChips(drag.totalAmount)} from ${drag.sourceLabel} to ${target.label}.`,
-            'success'
-          );
+          onNotify({
+            type: 'success',
+            title: 'Chips distributed successfully',
+            description: `Transferred ${formatChips(drag.totalAmount)} from ${drag.sourceLabel} to ${target.label}.`,
+          });
           return;
         }
 
@@ -218,13 +224,18 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           );
           setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
           onUpdateGame(updated, 'chip');
-          onNotify(
-            `Returned ${formatChips(drag.totalAmount)} from ${drag.sourceLabel} to Bank.`,
-            'success'
-          );
+          onNotify({
+            type: 'info',
+            title: 'Chips returned to Bank',
+            description: `Returned ${formatChips(drag.totalAmount)} from ${drag.sourceLabel}.`,
+          });
         }
       } catch (err) {
-        onNotify(err instanceof Error ? err.message : 'Chip movement rejected.', 'error');
+        onNotify({
+          type: 'error',
+          title: 'Invalid chip transfer',
+          description: err instanceof Error ? err.message : 'Chip movement rejected.',
+        });
       }
     });
 
@@ -242,30 +253,64 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
         updated = makeChangeWithBank(game, selectedPlayerId, changeGiveItems, changeReceiveItems);
         setChangeGiveMap({});
         setChangeReceiveMap({});
-        onNotify(`Exchanged ${formatChips(changeGiveTotal)} chips for change with Bank.`, 'success');
+        onNotify({
+          type: 'success',
+          title: 'Chips distributed successfully',
+          description: `Exchanged ${formatChips(changeGiveTotal)} chips for change with Bank.`,
+        });
         onUpdateGame(updated, 'chip');
         return;
       } else if (mode === 'distribute') {
         updated = distributeChipsFromBank(game, selectedPlayerId, amount, mintIfShort, note);
-        onNotify(`Distributed ${formatChips(amount)} chips from Bank.`, 'success');
+        onNotify({
+          type: 'success',
+          title: 'Chips distributed successfully',
+          description: `Distributed ${formatChips(amount)} chips from Bank.`,
+        });
       } else if (mode === 'collect') {
         updated = collectChipsToBank(game, selectedPlayerId, amount, false, note);
-        onNotify(`Collected ${formatChips(amount)} chips to Bank.`, 'success');
+        onNotify({
+          type: 'info',
+          title: 'Chips returned to Bank',
+          description: `Collected ${formatChips(amount)} chips to Bank.`,
+        });
       } else if (mode === 'return') {
         const target = game.players.find((p) => p.profileId === selectedPlayerId);
         if (!target) throw new Error('Select a player.');
         const returnAmt = amount > 0 ? amount : target.balance;
         updated = collectChipsToBank(game, selectedPlayerId, returnAmt, true, note);
-        onNotify(`Returned ${formatChips(returnAmt)} chips to Bank.`, 'success');
+        onNotify({
+          type: 'info',
+          title: 'Chips returned to Bank',
+          description: `Returned ${formatChips(returnAmt)} chips to Bank.`,
+        });
       } else {
         updated = transferChipsBetweenPlayers(game, selectedPlayerId, toPlayerId, amount, note);
-        onNotify(`Transferred ${formatChips(amount)} chips between players.`, 'success');
+        onNotify({
+          type: 'success',
+          title: 'Chips distributed successfully',
+          description: `Transferred ${formatChips(amount)} chips between players.`,
+        });
       }
       setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
       setNote('');
       onUpdateGame(updated, 'chip');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Bank operation failed.', 'error');
+      const msg = err instanceof Error ? err.message : 'Bank operation failed.';
+      const lower = msg.toLowerCase();
+      if (lower.includes('denomination') || lower.includes('short') || lower.includes('change')) {
+        onNotify({
+          type: 'warning',
+          title: 'Insufficient chip denominations',
+          description: msg,
+        });
+      } else {
+        onNotify({
+          type: 'error',
+          title: mode === 'transfer' ? 'Invalid chip transfer' : 'Chip transaction failed',
+          description: msg,
+        });
+      }
     }
   };
 
@@ -279,9 +324,17 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
       );
       setLastUndoTxId(null);
       onUpdateGame(updated, 'click');
-      onNotify('Reverted last chip movement with audited adjustment.', 'info');
+      onNotify({
+        type: 'info',
+        title: 'Transaction reversed',
+        description: 'Reverted last chip movement with audited adjustment.',
+      });
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to undo movement.', 'error');
+      onNotify({
+        type: 'error',
+        title: 'Chip transaction failed',
+        description: err instanceof Error ? err.message : 'Unable to undo movement.',
+      });
     }
   };
 
@@ -293,9 +346,17 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
       setAdjustTxId(null);
       setAdjustReason('');
       onUpdateGame(updated, 'click');
-      onNotify('Audited ledger adjustment recorded.', 'success');
+      onNotify({
+        type: 'success',
+        title: 'Session saved',
+        description: 'Audited ledger adjustment recorded.',
+      });
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Adjustment failed.', 'error');
+      onNotify({
+        type: 'error',
+        title: 'Chip transaction failed',
+        description: err instanceof Error ? err.message : 'Adjustment failed.',
+      });
     }
   };
 
@@ -478,7 +539,11 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                         if (bundleMode) {
                           const nextCount = (bankBundle[chip.id] ?? 0) + 1;
                           if (!mintIfShort && nextCount > ownedInBank) {
-                            onNotify(`Bank only holds ${ownedInBank}×${formatChips(chip.value)}.`, 'error');
+                            onNotify({
+                              type: 'warning',
+                              title: 'Insufficient chip denominations',
+                              description: `Bank only holds ${ownedInBank}×${formatChips(chip.value)}.`,
+                            });
                             return;
                           }
                           setBankBundle((prev) => ({

@@ -326,7 +326,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <ConfirmDialog
         open={confirmResetOpen}
-        title="Clear All PokerVault Data?"
+        title="Clear All CHIPORA Data?"
         message="This permanently deletes all saved players, any active poker session, chip ledgers, game history, and preferences from IndexedDB. Export a backup first if you want to keep a copy."
         confirmLabel="Clear Everything"
         destructive

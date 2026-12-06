@@ -265,7 +265,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             {players.length === 0 ? 'No saved players yet' : 'No players match your filter'}
           </p>
           <p className="text-xs text-[var(--text-secondary)]">
-            Add at least 2 players above to configure your first PokerVault session.
+            Add at least 2 players above to configure your first CHIPORA session.
           </p>
         </div>
       )}

@@ -14,7 +14,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
         type="button"
         onClick={install}
         className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3 py-2 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        title="Install PokerVault for offline tabletop use"
+        title="Install CHIPORA for offline tabletop use"
       >
         <Download className="w-3.5 h-3.5" />
         {!compact && <span>Install App</span>}
@@ -39,7 +39,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
             <div className="w-full max-w-sm rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                  Install PokerVault on iOS
+                  Install CHIPORA on iOS
                 </h3>
                 <button
                   type="button"
@@ -52,7 +52,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
               <ol className="mt-4 space-y-2.5 text-sm text-[var(--text-secondary)] list-decimal pl-5">
                 <li>Tap the <strong>Share</strong> icon in the Safari toolbar.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-                <li>Launch PokerVault anytime offline from your home screen.</li>
+                <li>Launch CHIPORA anytime offline from your home screen.</li>
               </ol>
               <button
                 type="button"

@@ -60,7 +60,7 @@ import {
   SeatPlacement,
 } from '../../utils/seatLayout';
 import { ActiveChipDrag, DragChipItem, DropTargetInfo, useChipDrag } from '../chips/ChipDragProvider';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ConfirmDialog, ToastPayload, ToastType } from '../ui/ConfirmDialog';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
 import { MakeChangeModal } from './MakeChangeModal';
 import { MidGamePlayersModal } from './MidGamePlayersModal';
@@ -78,6 +78,7 @@ interface PokerTableViewProps {
   onEndSession: () => void;
   onNavigate: (section: AppSection) => void;
   onError: (msg: string) => void;
+  onNotify?: (input: string | ToastPayload, type?: ToastType) => void;
 }
 
 interface ChipFlight {
@@ -132,6 +133,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
   onEndSession,
   onNavigate,
   onError,
+  onNotify,
 }) => {
   const viewport = useViewportOrientation();
   const { activeDrag, hoveredTarget, isHoveredValid, startDrag, registerValidator, registerDropHandler } =
@@ -681,6 +683,11 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           setLastUndoableTxId(createdTx?.id ?? null);
           launchAnchorFlight('bank', `player-${target.id}`, drag.totalAmount);
           onUpdateGame(updated, 'chip');
+          onNotify?.({
+            type: 'success',
+            title: 'Chips distributed successfully',
+            description: `Issued ${formatChips(drag.totalAmount)} from Bank to ${target.label}.`,
+          });
           return;
         }
 
@@ -755,6 +762,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
     launchAnchorFlight,
     onUpdateGame,
     onError,
+    onNotify,
   ]);
 
   const handleUndoTableTransfer = () => {
@@ -1684,22 +1692,12 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() =>
-              setConfirmAction({
-                title: 'End Poker Session?',
-                message:
-                  'Closing this session saves final player chip balances and hand logs to Game History, then clears the active table.',
-                confirmLabel: 'Finish & Save Session',
-                onConfirm: () => {
-                  setConfirmAction(null);
-                  onEndSession();
-                },
-              })
-            }
+            onClick={onEndSession}
+            title="End Session"
             className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/10 cursor-pointer"
           >
             <Flag className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">End</span>
+            <span className="hidden sm:inline">End Session</span>
           </button>
         </div>
       </div>
@@ -2107,11 +2105,25 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         game={game}
         savedPlayers={savedPlayers}
         onAddPlayerInline={onAddPlayerInline}
-        onApplyGameUpdate={(updated, _msg, flight) => {
+        onApplyGameUpdate={(updated, msg, flight) => {
           if (flight) {
             launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
           }
           onUpdateGame(updated, 'chip');
+          const lower = msg.toLowerCase();
+          if (lower.includes('rebuy') || lower.includes('rebought')) {
+            onNotify?.({
+              type: 'success',
+              title: 'Chips distributed successfully',
+              description: msg,
+            });
+          } else {
+            onNotify?.({
+              type: 'info',
+              title: 'Player joined or left the table',
+              description: msg,
+            });
+          }
         }}
         onError={onError}
         onClose={() => setManageSeatsOpen(false)}
@@ -2127,6 +2139,11 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
             launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
           }
           onUpdateGame(updated, 'chip');
+          onNotify?.({
+            type: 'success',
+            title: 'Chips distributed successfully',
+            description: 'Exact denomination change completed with Bank.',
+          });
         }}
         onError={onError}
         onClose={() => setMakeChangeOpen(false)}

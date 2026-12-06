@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'POKER VAULT',
-          short_name: 'PokerVault',
-          description: 'Private local-first casino chip bank, betting engine, and pot manager for live tabletop poker.',
+          name: 'CHIPORA',
+          short_name: 'CHIPORA',
+          description: 'YOUR GAME. YOUR TABLE. Private local-first poker chip bank, betting ledger, and pot manager for live tabletop play.',
           theme_color: '#0B0D0E',
           background_color: '#0B0D0E',
           display: 'standalone',

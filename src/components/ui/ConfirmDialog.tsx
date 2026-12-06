@@ -1,57 +1,13 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
-
-export interface ToastItem {
-  id: string;
-  message: string;
-  type: 'success' | 'error' | 'info';
-}
-
-export const ToastContainer: React.FC<{
-  toasts: ToastItem[];
-  onDismiss: (id: string) => void;
-}> = ({ toasts, onDismiss }) => {
-  if (toasts.length === 0) return null;
-
-  return (
-    <div className="fixed top-14 left-3 right-3 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm z-[60] flex flex-col gap-2 pointer-events-none">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          role="alert"
-          className={`pointer-events-none flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur-sm ${
-            t.type === 'error'
-              ? 'border-red-500/40 bg-[#1F1214]/95 text-red-100'
-              : t.type === 'success'
-              ? 'border-emerald-500/40 bg-[#0F1E16]/95 text-emerald-100'
-              : 'border-[#D4AF37]/40 bg-[#161A1E]/95 text-[#F5F2EB]'
-          }`}
-        >
-          {t.type === 'error' ? (
-            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-          ) : t.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-          ) : (
-            <Info className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
-          )}
-          <span className="flex-1 text-xs leading-relaxed">{t.message}</span>
-          <button
-            type="button"
-            onClick={() => onDismiss(t.id)}
-            className="pointer-events-auto text-white/50 hover:text-white p-0.5 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-};
+import { AlertTriangle } from 'lucide-react';
+export { ToastContainer } from './ToastSystem';
+export type { ToastItem, ToastPayload, ToastType } from './ToastSystem';
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
+  warningBanner?: string;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -63,6 +19,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   open,
   title,
   message,
+  warningBanner,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive = false,
@@ -79,6 +36,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         className="w-full max-w-md rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl"
       >
         <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">{title}</h3>
+        {warningBanner && (
+          <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-500/45 bg-amber-500/12 px-3.5 py-2.5 text-xs leading-relaxed text-amber-200">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <span>{warningBanner}</span>
+          </div>
+        )}
         <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">{message}</p>
         <div className="mt-6 flex items-center justify-end gap-3">
           <button

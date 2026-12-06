@@ -168,7 +168,7 @@ export async function loadAllVaultData(): Promise<LoadedVaultState> {
 
     tx.onerror = () => {
       db.close();
-      reject(tx.error ?? new Error('Failed loading PokerVault data'));
+      reject(tx.error ?? new Error('Failed loading CHIPORA data'));
     };
   });
 }
@@ -249,7 +249,7 @@ export function validateBackupPayload(raw: unknown): PokerVaultBackup {
   }
   const obj = raw as Record<string, unknown>;
   if (!Array.isArray(obj.players) || !Array.isArray(obj.history) || !obj.settings) {
-    throw new Error('Backup file is missing required PokerVault collections.');
+    throw new Error('Backup file is missing required CHIPORA collections.');
   }
   if (obj.activeGame !== null && obj.activeGame !== undefined) {
     const g = obj.activeGame as ActiveGame;
