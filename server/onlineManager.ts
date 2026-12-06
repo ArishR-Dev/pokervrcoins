@@ -57,7 +57,11 @@ import {
   WsClientMessage,
 } from '../src/types/poker';
 import { formatChips, generateId, PLAYER_AVATAR_COLORS } from '../src/utils/format';
-import { loadPersistedOnlineState, savePersistedOnlineState } from './onlineStore';
+import {
+  loadPersistedOnlineState,
+  PersistedOnlineState,
+  savePersistedOnlineState,
+} from './onlineStore';
 
 const HEARTBEAT_STALE_MS = 45_000;
 const MAX_ACTION_CACHE = 400;
@@ -268,8 +272,12 @@ export class OnlineRoomManager {
   private history: CompletedGameSummary[] = [];
 
   constructor() {
-    const persisted = loadPersistedOnlineState();
-    for (const [id, rawRoom] of Object.entries(persisted.rooms)) {
+    this.hydrateFromState(loadPersistedOnlineState(), true);
+  }
+
+  public hydrateFromState(persisted: PersistedOnlineState, resetConnections = false): void {
+    this.rooms.clear();
+    for (const [id, rawRoom] of Object.entries(persisted.rooms ?? {})) {
       const r = rawRoom as ServerOnlineRoom;
       if (r && r.roomId) {
         if (!r.roomCode || !r.roomCodeHash) {
@@ -281,28 +289,33 @@ export class OnlineRoomManager {
         r.revokedRoomCodeHashes = Array.isArray(r.revokedRoomCodeHashes)
           ? r.revokedRoomCodeHashes
           : [];
-        // On fresh server boot, all live WebSockets start disconnected until clients auto-reconnect
-        r.presences = (r.presences ?? []).map((p) => ({
-          ...p,
-          connected: false,
-          disconnectedAt: p.disconnectedAt ?? Date.now(),
-        }));
+        if (resetConnections) {
+          r.presences = (r.presences ?? []).map((p) => ({
+            ...p,
+            connected: false,
+            disconnectedAt: p.disconnectedAt ?? Date.now(),
+          }));
+        }
         this.rooms.set(id, r);
       }
     }
-    this.history = persisted.history;
+    this.history = Array.isArray(persisted.history) ? persisted.history : [];
   }
 
-  private persist(): void {
+  public exportState(): PersistedOnlineState {
     const roomsObj: Record<string, ServerOnlineRoom> = {};
     for (const [id, room] of this.rooms.entries()) {
       roomsObj[id] = room;
     }
-    savePersistedOnlineState({
+    return {
       version: 1,
       rooms: roomsObj,
       history: this.history.slice(0, 200),
-    });
+    };
+  }
+
+  private persist(): void {
+    savePersistedOnlineState(this.exportState());
   }
 
   public toPublicView(room: ServerOnlineRoom, viewerPlayerId?: string): OnlineRoomPublicView {
@@ -885,6 +898,68 @@ export class OnlineRoomManager {
       presence.connected = true;
       presence.disconnectedAt = undefined;
     }
+  }
+
+  public syncRoomView(
+    roomId: string,
+    playerToken: string
+  ): {
+    room: ServerOnlineRoom;
+    playerId: string;
+    closedSummary: CompletedGameSummary | null;
+    inactivityRemainingMs: number | null;
+    hasActiveHand: boolean;
+    activePotTotal: number;
+    serverNow: number;
+  } {
+    const { room, playerId } = this.authenticatePlayer(roomId, playerToken);
+    const now = Date.now();
+
+    if (room.status !== 'closed') {
+      const presence = room.presences.find((p) => p.playerId === playerId);
+      if (presence) {
+        presence.lastSeenAt = now;
+        presence.connected = true;
+        presence.disconnectedAt = undefined;
+      }
+      const elapsed = Math.max(0, now - room.lastActivityAt);
+      if (elapsed >= INACTIVITY_TIMEOUT_MS) {
+        const closed = this.closeRoom(room.roomId, 'inactivity-2h');
+        return {
+          room: closed.room,
+          playerId,
+          closedSummary: closed.closedSummary ?? null,
+          inactivityRemainingMs: 0,
+          hasActiveHand: false,
+          activePotTotal: 0,
+          serverNow: now,
+        };
+      }
+      const remainingMs = Math.max(0, INACTIVITY_TIMEOUT_MS - elapsed);
+      const handCheck = room.game
+        ? hasUnfinishedActiveHand(room.game)
+        : { isActive: false, activePotTotal: 0 };
+      return {
+        room,
+        playerId,
+        closedSummary: null,
+        inactivityRemainingMs:
+          elapsed >= INACTIVITY_WARNING_MS ? remainingMs : null,
+        hasActiveHand: handCheck.isActive,
+        activePotTotal: handCheck.activePotTotal,
+        serverNow: now,
+      };
+    }
+
+    return {
+      room,
+      playerId,
+      closedSummary: this.getCompletedSummaryForRoom(room.roomId),
+      inactivityRemainingMs: 0,
+      hasActiveHand: false,
+      activePotTotal: 0,
+      serverNow: now,
+    };
   }
 
   public markDisconnected(roomId: string, playerId: string): {

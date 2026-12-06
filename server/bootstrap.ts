@@ -1,15 +1,16 @@
 import http from 'node:http';
 import path from 'node:path';
-import express, { NextFunction, Request, Response } from 'express';
+import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   ChipFlightBroadcast,
-  OnlineCreateRoomPayload,
   SessionClosureReason,
   WsClientMessage,
   WsServerMessage,
 } from '../src/types/poker';
+import { attachOnlineApi } from './onlineApp';
 import { OnlineHttpError, OnlineRoomManager, ServerOnlineRoom } from './onlineManager';
+import { checkRedisHealth, hasRemoteStateStore, loadRemoteOnlineState } from './onlineStore';
 
 interface BoundSocketMeta {
   ws: WebSocket;
@@ -24,44 +25,32 @@ function sendWs(ws: WebSocket, msg: WsServerMessage): void {
   }
 }
 
-function extractBearerToken(req: Request): string {
-  const auth = req.headers.authorization ?? '';
-  if (auth.startsWith('Bearer ')) {
-    return auth.slice(7).trim();
-  }
-  return '';
-}
-
-function createIpRateLimiter(maxRequests: number, windowMs: number) {
-  const hits = new Map<string, number[]>();
-  return (req: Request, res: Response, next: NextFunction) => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const recent = (hits.get(ip) ?? []).filter((ts) => now - ts < windowMs);
-    if (recent.length >= maxRequests) {
-      res.status(429).json({ error: 'Too many requests. Please slow down briefly.' });
-      return;
-    }
-    recent.push(now);
-    hits.set(ip, recent);
-    if (hits.size > 1000) {
-      for (const [k, list] of hits.entries()) {
-        if (list.every((ts) => now - ts >= windowMs)) hits.delete(k);
-      }
-    }
-    next();
-  };
-}
-
 export async function startServer(): Promise<void> {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
 
-  app.set('trust proxy', 1);
-  app.use(express.json({ limit: '512kb' }));
-
   const manager = new OnlineRoomManager();
+  if (hasRemoteStateStore()) {
+    const health = await checkRedisHealth();
+    if (health.ok) {
+      console.log(`[CHIPORA Server] ✓ ${health.message}`);
+      const remoteState = await loadRemoteOnlineState().catch((err) => {
+        console.error('[CHIPORA Server] FATAL: Failed to load online rooms from Upstash Redis on startup:', err);
+        process.exit(1);
+      });
+      if (remoteState) {
+        manager.hydrateFromState(remoteState, true);
+        console.log(`[CHIPORA Server] Loaded ${Object.keys(remoteState.rooms).length} active online room(s) from Upstash Redis.`);
+      }
+    } else {
+      console.error(`[CHIPORA Server] FATAL: Upstash Redis connection failed: ${health.message}`);
+      process.exit(1);
+    }
+  } else {
+    console.warn('[CHIPORA Server] WARNING: UPSTASH_REDIS_REST_URL/TOKEN not set. Running with local storage.');
+  }
+
   const socketsByRoom = new Map<string, Set<BoundSocketMeta>>();
 
   const addSocketToRoom = (meta: BoundSocketMeta) => {
@@ -138,258 +127,9 @@ export async function startServer(): Promise<void> {
     }
   };
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'chipora', now: Date.now() });
-  });
-
-  const apiLimiter = createIpRateLimiter(120, 60_000);
-  app.use('/api/online', apiLimiter);
-
-  app.post('/api/online/rooms', (req, res) => {
-    try {
-      const { room, credentials } = manager.createRoom(req.body as OnlineCreateRoomPayload);
-      res.status(201).json({
-        room: manager.toPublicView(room, credentials.playerId),
-        credentials,
-      });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create room.' });
-    }
-  });
-
-  app.get('/api/online/rooms/:roomId/invite', (req, res) => {
-    try {
-      const roomId = String(req.params.roomId ?? '');
-      const token = String(req.query.token ?? '');
-      const preview = manager.getInvitePreview(roomId, token);
-      res.json({ preview });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: 'Unable to validate invite link.' });
-    }
-  });
-
-  const codeLookupLimiter = createIpRateLimiter(12, 60_000);
-  const failedCodeAttempts = new Map<string, { count: number; lockedUntil: number; firstAt: number }>();
-
-  const checkCodeLockout = (req: Request, res: Response): string | null => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const entry = failedCodeAttempts.get(ip);
-    const now = Date.now();
-    if (entry && entry.lockedUntil > now) {
-      const waitSec = Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
-      res.status(429).json({
-        error: `Too many invalid room code attempts. Please wait ${waitSec}s before trying again.`,
-      });
-      return null;
-    }
-    if (entry && now - entry.firstAt > 5 * 60_000) {
-      failedCodeAttempts.delete(ip);
-    }
-    if (failedCodeAttempts.size > 1000) {
-      for (const [k, v] of failedCodeAttempts.entries()) {
-        if (now - v.firstAt > 5 * 60_000 && v.lockedUntil <= now) {
-          failedCodeAttempts.delete(k);
-        }
-      }
-    }
-    return ip;
-  };
-
-  const recordCodeFailure = (ip: string) => {
-    const now = Date.now();
-    const cur = failedCodeAttempts.get(ip);
-    if (!cur || now - cur.firstAt > 5 * 60_000) {
-      failedCodeAttempts.set(ip, { count: 1, lockedUntil: 0, firstAt: now });
-      return;
-    }
-    const nextCount = cur.count + 1;
-    failedCodeAttempts.set(ip, {
-      count: nextCount,
-      lockedUntil: nextCount >= 8 ? now + 60_000 : 0,
-      firstAt: cur.firstAt,
-    });
-  };
-
-  app.post('/api/online/code/verify', codeLookupLimiter, (req, res) => {
-    const ip = checkCodeLockout(req, res);
-    if (!ip) return;
-    try {
-      const roomCode = String(req.body?.roomCode ?? '');
-      const preview = manager.verifyRoomCode(roomCode);
-      failedCodeAttempts.delete(ip);
-      res.json({ preview });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        if (err.statusCode === 400 || err.statusCode === 403 || err.statusCode === 404) {
-          recordCodeFailure(ip);
-        }
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: 'Unable to verify room code.' });
-    }
-  });
-
-  app.post('/api/online/code/join', codeLookupLimiter, (req, res) => {
-    const ip = checkCodeLockout(req, res);
-    if (!ip) return;
-    try {
-      const {
-        roomCode,
-        playerName,
-        avatarColor,
-        preferredSeatIndex,
-        existingPlayerTokens,
-        clientAttemptId,
-      } = req.body ?? {};
-      const { room, credentials } = manager.joinRoomByCode({
-        roomCode: String(roomCode ?? ''),
-        playerName: String(playerName ?? ''),
-        avatarColor: typeof avatarColor === 'string' ? avatarColor : undefined,
-        preferredSeatIndex:
-          preferredSeatIndex !== undefined ? Number(preferredSeatIndex) : undefined,
-        existingPlayerTokens: Array.isArray(existingPlayerTokens)
-          ? existingPlayerTokens.map((t: unknown) => String(t ?? ''))
-          : undefined,
-        clientAttemptId: typeof clientAttemptId === 'string' ? clientAttemptId : undefined,
-      });
-
-      failedCodeAttempts.delete(ip);
-      broadcastRoomState(room, {
-        toast: {
-          level: 'info',
-          title: 'Player joined table',
-          description: `${credentials.playerName} took Seat ${
-            (room.presences.find((p) => p.playerId === credentials.playerId)?.seatIndex ?? 0) + 1
-          }.`,
-          dedupeKey: `joined:${room.roomId}:${credentials.playerId}`,
-        },
-      });
-
-      res.status(201).json({
-        room: manager.toPublicView(room, credentials.playerId),
-        credentials,
-      });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        if (err.statusCode === 400 || err.statusCode === 403 || err.statusCode === 404) {
-          recordCodeFailure(ip);
-        }
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to join room.' });
-    }
-  });
-
-  app.post('/api/online/rooms/:roomId/join', (req, res) => {
-    try {
-      const roomId = String(req.params.roomId ?? '');
-      const {
-        inviteToken,
-        playerName,
-        avatarColor,
-        preferredSeatIndex,
-        existingPlayerTokens,
-        clientAttemptId,
-      } = req.body ?? {};
-      const { room, credentials } = manager.joinRoom({
-        roomId,
-        inviteToken: String(inviteToken ?? ''),
-        playerName: String(playerName ?? ''),
-        avatarColor: typeof avatarColor === 'string' ? avatarColor : undefined,
-        preferredSeatIndex:
-          preferredSeatIndex !== undefined ? Number(preferredSeatIndex) : undefined,
-        existingPlayerTokens: Array.isArray(existingPlayerTokens)
-          ? existingPlayerTokens.map((t: unknown) => String(t ?? ''))
-          : undefined,
-        clientAttemptId: typeof clientAttemptId === 'string' ? clientAttemptId : undefined,
-      });
-
-      broadcastRoomState(room, {
-        toast: {
-          level: 'info',
-          title: 'Player joined table',
-          description: `${credentials.playerName} took Seat ${
-            (room.presences.find((p) => p.playerId === credentials.playerId)?.seatIndex ?? 0) + 1
-          }.`,
-          dedupeKey: `joined:${room.roomId}:${credentials.playerId}`,
-        },
-      });
-
-      res.status(201).json({
-        room: manager.toPublicView(room, credentials.playerId),
-        credentials,
-      });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to join room.' });
-    }
-  });
-
-  app.post('/api/online/rooms/:roomId/reconnect', (req, res) => {
-    try {
-      const roomId = String(req.params.roomId ?? '');
-      const token = extractBearerToken(req) || String(req.body?.playerToken ?? '');
-      const { room, playerId, reconnectedFromDisconnect } = manager.reconnectWithToken(
-        roomId,
-        token
-      );
-      if (reconnectedFromDisconnect) {
-        const player = room.presences.find((p) => p.playerId === playerId);
-        broadcastRoomState(room, {
-          toast: player
-            ? {
-                level: 'info',
-                title: 'Player reconnected',
-                description: `${player.name} is back online.`,
-                dedupeKey: `reconnected:${roomId}:${playerId}`,
-              }
-            : undefined,
-        });
-      }
-      res.json({
-        room: manager.toPublicView(room, playerId),
-        playerId,
-      });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(401).json({ error: 'Unable to reconnect to online room.' });
-    }
-  });
-
-  app.post('/api/online/history/lookup', (req, res) => {
-    try {
-      const queries = Array.isArray(req.body?.queries) ? req.body.queries : [];
-      const authorizedRoomIds: string[] = [];
-      for (const q of queries.slice(0, 50)) {
-        if (!q || typeof q.roomId !== 'string' || typeof q.playerToken !== 'string') continue;
-        try {
-          manager.authenticatePlayer(q.roomId, q.playerToken);
-          authorizedRoomIds.push(q.roomId);
-        } catch {
-          // Skip invalid or unauthorized room queries
-        }
-      }
-      const summaries = manager.getHistoryForRooms(authorizedRoomIds);
-      res.json({ summaries });
-    } catch {
-      res.status(400).json({ error: 'Unable to load online history.' });
-    }
+  attachOnlineApi(app, manager, {
+    broadcastRoomState,
+    broadcastRoomClosed,
   });
 
   const server = http.createServer(app);

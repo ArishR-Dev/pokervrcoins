@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index?route=$1"
+    },
+    {
+      "source": "/((?!api/|assets/|manifest\\.webmanifest|sw\\.js|workbox-.*|.*\\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?|json|txt|map)$).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
