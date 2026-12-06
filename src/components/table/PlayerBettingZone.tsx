@@ -871,6 +871,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                 <button
                   type="button"
                   disabled={!stagedValidation.valid}
+                  data-testid="online-confirm-staged-btn"
                   onClick={onConfirmStaged}
                   className={`flex-1 min-w-[88px] inline-flex items-center justify-center gap-1 rounded-lg bg-[#D4AF37] font-bold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                     isSeatActiveVariant ? 'px-2 py-1.5 text-[11px]' : 'px-2.5 py-2 text-xs'
@@ -904,6 +905,12 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               >
                 Fold
               </button>
+            )}
+
+            {stagedTotal > 0 && !stagedValidation.valid && stagedValidation.reason && (
+              <div className="w-full text-center text-[10px] text-amber-400 font-medium pt-0.5">
+                {stagedValidation.reason}
+              </div>
             )}
           </>
         ) : (

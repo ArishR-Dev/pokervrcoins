@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeftRight,
   Award,
-  Check,
   Coins,
   Copy,
   Crown,
@@ -16,8 +15,6 @@ import {
   PlayCircle,
   ShieldCheck,
   SkipForward,
-  Trash2,
-  Undo2,
   UserMinus,
   Users,
   Wifi,
@@ -1263,38 +1260,6 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                       </div>
                     ))}
                   </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={undoLastStagedChip}
-                      className="inline-flex items-center gap-1 rounded border border-white/20 bg-black/40 px-2 py-1 text-[11px] text-[#E2DFD7] hover:border-[#D4AF37] cursor-pointer"
-                    >
-                      <Undo2 className="w-3 h-3" />
-                      <span>Remove 1</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={clearStagedChips}
-                      className="inline-flex items-center gap-1 rounded border border-white/20 bg-black/40 px-2 py-1 text-[11px] text-[#E2DFD7] hover:border-red-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Return</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!stagedValidation.valid || actionBusy}
-                      data-testid="online-confirm-staged-btn"
-                      onClick={handleConfirmStagedBet}
-                      className="inline-flex items-center gap-1 rounded bg-[#D4AF37] px-2.5 py-1 text-[11px] font-bold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <Check className="w-3 h-3" />
-                      <span>{stagedValidation.label}</span>
-                    </button>
-                  </div>
-                  {!stagedValidation.valid && stagedValidation.reason && (
-                    <p className="text-[10px] text-amber-300">{stagedValidation.reason}</p>
-                  )}
                 </div>
               ) : (
                 <p className="text-[11px] text-[#B8B3A8] py-0.5">
