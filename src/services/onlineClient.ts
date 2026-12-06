@@ -51,7 +51,8 @@ const CONFIGURED_WS_BASE = normalizeBaseWsUrl(import.meta.env?.VITE_ONLINE_WS_UR
 
 export function buildApiUrl(path: string): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  return CONFIGURED_API_BASE ? `${CONFIGURED_API_BASE}${cleanPath}` : cleanPath;
+  const base = CONFIGURED_API_BASE || (typeof window !== 'undefined' ? window.location.origin : '');
+  return base ? `${base.replace(/\/+$/, '')}${cleanPath}` : cleanPath;
 }
 
 export function buildWebSocketUrl(): string {
@@ -106,11 +107,20 @@ export async function apiCreateOnlineRoom(payload: OnlineCreateRoomPayload): Pro
   room: OnlineRoomPublicView;
   credentials: OnlinePlayerCredentials;
 }> {
-  const res = await fetch(buildApiUrl('/api/online/rooms'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch(buildApiUrl('/api/online/rooms'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    throw new Error(
+      err instanceof Error
+        ? `Network connection error (${err.message}). Check your server connection or VITE_ONLINE_API_URL.`
+        : 'Network connection failed. Server may be offline.'
+    );
+  }
   return parseJsonOrThrow(res);
 }
 

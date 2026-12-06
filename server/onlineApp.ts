@@ -408,17 +408,7 @@ export function attachOnlineApi(
       );
       if (reconnectedFromDisconnect) {
         if (afterMutation) await afterMutation();
-        const player = room.presences.find((p) => p.playerId === playerId);
-        broadcastRoomState?.(room, {
-          toast: player
-            ? {
-                level: 'info',
-                title: 'Player reconnected',
-                description: `${player.name} is back online.`,
-                dedupeKey: `reconnected:${roomId}:${playerId}`,
-              }
-            : undefined,
-        });
+        broadcastRoomState?.(room);
       }
       res.json({
         room: manager.toPublicView(room, playerId),

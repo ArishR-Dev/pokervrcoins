@@ -1244,14 +1244,7 @@ export class OnlineRoomManager {
         );
         recordIdempotentAndSave(true);
 
-        return {
-          room,
-          toast: {
-            level: 'success',
-            title: 'Session started successfully',
-            description: `${tablePlayers.length} players seated at ${room.roomName}.`,
-          },
-        };
+        return { room };
       }
 
       case 'host-pause': {

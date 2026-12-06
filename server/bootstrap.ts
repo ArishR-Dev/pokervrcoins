@@ -211,17 +211,7 @@ export async function startServer(): Promise<void> {
           });
 
           const pr = room.presences.find((p) => p.playerId === playerId);
-          broadcastRoomState(room, {
-            toast:
-              reconnectedFromDisconnect && pr
-                ? {
-                    level: 'info',
-                    title: 'Player reconnected',
-                    description: `${pr.name} reconnected to the table.`,
-                    dedupeKey: `ws-reconnect:${room.roomId}:${playerId}`,
-                  }
-                : undefined,
-          });
+          broadcastRoomState(room);
         } catch (err) {
           const code = err instanceof OnlineHttpError && err.statusCode === 409 ? 'ROOM_CLOSED' : 'AUTH_FAILED';
           sendWs(ws, {

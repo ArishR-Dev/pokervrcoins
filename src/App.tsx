@@ -396,12 +396,6 @@ export default function App() {
               });
             } else {
               soundEngine.play('win');
-              notify({
-                type: 'success',
-                title: 'Online session completed',
-                description: `"${summary.roomName ?? roomId}" has ended. Summary saved in Game History.`,
-                dedupeKey: `online-closed:${summary.id}`,
-              });
             }
             if (unfinishedHandRefunded) {
               notify({
@@ -757,11 +751,6 @@ export default function App() {
     ]);
     setPendingInvite(null);
     connectToOnlineRoom(credentials, room);
-    notify({
-      type: 'success',
-      title: 'Online table created',
-      description: `Room "${room.roomName}" is ready. Share your private invite link with friends.`,
-    });
   };
 
   const handleJoinOnlineRoom = async (params: {
