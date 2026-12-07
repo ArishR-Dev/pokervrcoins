@@ -66,6 +66,7 @@ import { PlayerBettingZone } from './PlayerBettingZone';
 import { RotatedSeatFrame } from './RotatedSeatFrame';
 import { ShowdownModal } from './ShowdownModal';
 
+
 interface PokerTableViewProps {
   game: ActiveGame;
   settings: AppSettings;
@@ -1540,6 +1541,78 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
     [game.players]
   );
 
+  const renderModals = () => (
+    <>
+      <MidGamePlayersModal
+        open={manageSeatsOpen}
+        game={game}
+        savedPlayers={savedPlayers}
+        onAddPlayerInline={onAddPlayerInline}
+        onApplyGameUpdate={(updated, msg, flight) => {
+          if (flight) {
+            launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
+          }
+          onUpdateGame(updated, 'chip');
+          const lower = msg.toLowerCase();
+          if (lower.includes('rebuy') || lower.includes('rebought')) {
+            onNotify?.({
+              type: 'success',
+              title: 'Chips distributed successfully',
+              description: msg,
+            });
+          } else {
+            onNotify?.({
+              type: 'info',
+              title: 'Player joined or left the table',
+              description: msg,
+            });
+          }
+        }}
+        onError={onError}
+        onClose={() => setManageSeatsOpen(false)}
+      />
+
+      <MakeChangeModal
+        open={makeChangeOpen}
+        game={game}
+        settings={settings}
+        defaultPlayerId={activePlayer?.profileId}
+        onApplyGame={(updated, flight) => {
+          if (flight) {
+            launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
+          }
+          onUpdateGame(updated, 'chip');
+          onNotify?.({
+            type: 'success',
+            title: 'Chips distributed successfully',
+            description: 'Exact denomination change completed with Bank.',
+          });
+        }}
+        onError={onError}
+        onClose={() => setMakeChangeOpen(false)}
+      />
+
+      <ShowdownModal
+        open={showdownOpen}
+        game={game}
+        onConfirmPayouts={handleShowdownConfirm}
+        onClose={() => setShowdownOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title ?? ''}
+        message={confirmAction?.message ?? ''}
+        confirmLabel={confirmAction?.confirmLabel ?? 'Confirm'}
+        destructive={confirmAction?.destructive}
+        onConfirm={() => confirmAction?.onConfirm()}
+        onCancel={() => setConfirmAction(null)}
+      />
+    </>
+  );
+
+
+
   return (
     <div className={isTwoPlayerMode ? 'space-y-2.5' : 'space-y-2.5 sm:space-y-3.5'}>
       {/* Compact Table Header + Quick Bank Drop Dock */}
@@ -2067,71 +2140,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         </AnimatePresence>
       </div>
 
-      <MidGamePlayersModal
-        open={manageSeatsOpen}
-        game={game}
-        savedPlayers={savedPlayers}
-        onAddPlayerInline={onAddPlayerInline}
-        onApplyGameUpdate={(updated, msg, flight) => {
-          if (flight) {
-            launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
-          }
-          onUpdateGame(updated, 'chip');
-          const lower = msg.toLowerCase();
-          if (lower.includes('rebuy') || lower.includes('rebought')) {
-            onNotify?.({
-              type: 'success',
-              title: 'Chips distributed successfully',
-              description: msg,
-            });
-          } else {
-            onNotify?.({
-              type: 'info',
-              title: 'Player joined or left the table',
-              description: msg,
-            });
-          }
-        }}
-        onError={onError}
-        onClose={() => setManageSeatsOpen(false)}
-      />
-
-      <MakeChangeModal
-        open={makeChangeOpen}
-        game={game}
-        settings={settings}
-        defaultPlayerId={activePlayer?.profileId}
-        onApplyGame={(updated, flight) => {
-          if (flight) {
-            launchAnchorFlight(flight.from, `player-${flight.toPlayerId}`, flight.amount);
-          }
-          onUpdateGame(updated, 'chip');
-          onNotify?.({
-            type: 'success',
-            title: 'Chips distributed successfully',
-            description: 'Exact denomination change completed with Bank.',
-          });
-        }}
-        onError={onError}
-        onClose={() => setMakeChangeOpen(false)}
-      />
-
-      <ShowdownModal
-        open={showdownOpen}
-        game={game}
-        onConfirmPayouts={handleShowdownConfirm}
-        onClose={() => setShowdownOpen(false)}
-      />
-
-      <ConfirmDialog
-        open={Boolean(confirmAction)}
-        title={confirmAction?.title ?? ''}
-        message={confirmAction?.message ?? ''}
-        confirmLabel={confirmAction?.confirmLabel ?? 'Confirm'}
-        destructive={confirmAction?.destructive}
-        onConfirm={() => confirmAction?.onConfirm()}
-        onCancel={() => setConfirmAction(null)}
-      />
+      {renderModals()}
     </div>
   );
 };

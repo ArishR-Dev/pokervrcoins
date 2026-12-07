@@ -65,6 +65,7 @@ import { PlayerBettingZone } from './../table/PlayerBettingZone';
 import { RotatedSeatFrame } from './../table/RotatedSeatFrame';
 import { ShowdownModal } from './../table/ShowdownModal';
 
+
 interface OnlineTableViewProps {
   room: OnlineRoomPublicView;
   credentials: OnlinePlayerCredentials;
@@ -1546,6 +1547,304 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
     }));
   }, [opponents]);
 
+  const renderOnlineModals = () => (
+    <>
+      {/* Make Change Modal (Synced to Server) */}
+      <MakeChangeModal
+        open={makeChangeOpen}
+        game={game}
+        settings={settings}
+        defaultPlayerId={myPlayerId}
+        lockedPlayerId={isHost ? undefined : myPlayerId}
+        onApplyGame={() => {}}
+        onSubmitRemote={handleRemoteMakeChange}
+        onError={(msg) => onNotify({ type: 'warning', title: 'Make change notice', description: msg })}
+        onClose={() => setMakeChangeOpen(false)}
+      />
+
+      {/* Showdown Modal (Host Only) */}
+      {isHost && (
+        <ShowdownModal
+          open={showdownOpen}
+          game={game}
+          onConfirmPayouts={(sel) => {
+            void handleShowdownConfirm(sel);
+          }}
+          onClose={() => setShowdownOpen(false)}
+        />
+      )}
+
+      {/* Manage Seats & Host Controls Modal */}
+      {seatsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                  {isHost ? 'Table Seats, Rebuys & Host Controls' : 'Seated Players'}
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Room {room.roomId} · Host: {room.hostName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSeatsModalOpen(false)}
+                className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              <div className="space-y-2.5">
+                {sortedPlayers.map((tp) => {
+                  const pres = presenceById.get(tp.profileId);
+                  const isSeatHost = tp.profileId === room.hostPlayerId;
+                  const rebuyAmt = rebuyAmounts[tp.profileId] ?? room.config.startingStack;
+
+                  return (
+                    <div
+                      key={tp.profileId}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-3 h-3 rounded-full"
+                            style={{ backgroundColor: tp.avatarColor }}
+                          />
+                          <span className="text-sm font-semibold text-[var(--text-primary)]">
+                            {tp.name}
+                          </span>
+                          {isSeatHost && (
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#D4AF37]">
+                              <Crown className="w-3 h-3" /> Host
+                            </span>
+                          )}
+                          <span
+                            className={`text-[11px] font-medium ${
+                              pres?.connected ? 'text-emerald-400' : 'text-amber-400'
+                            }`}
+                          >
+                            {pres?.connected ? 'Online' : 'Disconnected'}
+                          </span>
+                        </div>
+                        <span className="font-mono-tabular text-sm font-bold text-[var(--gold-accent)]">
+                          {formatChips(tp.balance)} chips
+                        </span>
+                      </div>
+
+                      {isHost && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border-subtle)] text-xs">
+                          <input
+                            type="number"
+                            min={1}
+                            value={rebuyAmt}
+                            onChange={(e) =>
+                              setRebuyAmounts((prev) => ({
+                                ...prev,
+                                [tp.profileId]: Math.max(1, Number(e.target.value)),
+                              }))
+                            }
+                            className="w-24 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono-tabular"
+                          />
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              void dispatchAction({
+                                kind: 'host-rebuy',
+                                targetPlayerId: tp.profileId,
+                                amount: rebuyAmt,
+                                mintIfBankShort: true,
+                              })
+                            }
+                            className="rounded-md bg-[#D4AF37] px-2.5 py-1 font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                          >
+                            Rebuy
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              void dispatchAction({
+                                kind: 'host-sit-out',
+                                targetPlayerId: tp.profileId,
+                                sittingOut: !tp.voluntarySitOut,
+                              })
+                            }
+                            className="rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            {tp.voluntarySitOut ? 'Sit Back In' : 'Sit Out'}
+                          </button>
+
+                          {!isSeatHost && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  void dispatchAction({
+                                    kind: 'host-transfer',
+                                    newHostPlayerId: tp.profileId,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-md border border-[#D4AF37]/40 px-2.5 py-1 text-[#D4AF37] hover:bg-[#D4AF37]/10 cursor-pointer"
+                              >
+                                <ShieldCheck className="w-3 h-3" />
+                                <span>Make Host</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  void dispatchAction({
+                                    kind: 'host-remove-seat',
+                                    targetPlayerId: tp.profileId,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-md border border-red-500/35 px-2.5 py-1 text-red-400 hover:bg-red-500/10 cursor-pointer"
+                              >
+                                <UserMinus className="w-3 h-3" />
+                                <span>Remove</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {isHost && (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--gold-accent)]">
+                    Host Chip Bank Operations
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <select
+                      value={bankTargetId || sortedPlayers[0]?.profileId || ''}
+                      onChange={(e) => setBankTargetId(e.target.value)}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+                    >
+                      {sortedPlayers.map((p) => (
+                        <option key={p.profileId} value={p.profileId}>
+                          {p.name} ({formatChips(p.balance)})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      value={bankAmount}
+                      onChange={(e) => setBankAmount(Math.max(1, Number(e.target.value)))}
+                      className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-tabular"
+                    />
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        void dispatchAction({
+                          kind: 'host-bank-distribute',
+                          targetPlayerId: bankTargetId || sortedPlayers[0]?.profileId,
+                          amount: bankAmount,
+                          mintIfBankShort: true,
+                        })
+                      }
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+                    >
+                      Issue Chips
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        void dispatchAction({
+                          kind: 'host-bank-collect',
+                          targetPlayerId: bankTargetId || sortedPlayers[0]?.profileId,
+                          amount: bankAmount,
+                        })
+                      }
+                      className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+                    >
+                      Collect to Bank
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Host Recovery Code Modal */}
+      {recoveryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleClaimHostRecovery}
+            className="w-full max-w-md rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                Claim Host Recovery
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRecoveryModalOpen(false)}
+                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Enter the room&apos;s Host Recovery Code while the host is disconnected to assume
+              host permissions.
+            </p>
+            <input
+              type="text"
+              required
+              value={recoveryCodeInput}
+              onChange={(e) => setRecoveryCodeInput(e.target.value)}
+              placeholder="e.g. A1B2C3D4"
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 font-mono-tabular text-sm uppercase tracking-wider"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRecoveryModalOpen(false)}
+                className="rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-xs text-[var(--text-secondary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!recoveryCodeInput.trim() || actionBusy}
+                className="rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+              >
+                Verify &amp; Claim Host
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title ?? ''}
+        message={confirmAction?.message ?? ''}
+        confirmLabel={confirmAction?.confirmLabel ?? 'Confirm'}
+        destructive={confirmAction?.destructive}
+        onConfirm={() => confirmAction?.onConfirm()}
+        onCancel={() => setConfirmAction(null)}
+      />
+    </>
+  );
+
+
+
   return (
     <div className="space-y-2.5 sm:space-y-3 overflow-x-hidden">
       {/* Compact Online Table Top Bar */}
@@ -1986,297 +2285,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Make Change Modal (Synced to Server) */}
-      <MakeChangeModal
-        open={makeChangeOpen}
-        game={game}
-        settings={settings}
-        defaultPlayerId={myPlayerId}
-        lockedPlayerId={isHost ? undefined : myPlayerId}
-        onApplyGame={() => {}}
-        onSubmitRemote={handleRemoteMakeChange}
-        onError={(msg) => onNotify({ type: 'warning', title: 'Make change notice', description: msg })}
-        onClose={() => setMakeChangeOpen(false)}
-      />
-
-      {/* Showdown Modal (Host Only) */}
-      {isHost && (
-        <ShowdownModal
-          open={showdownOpen}
-          game={game}
-          onConfirmPayouts={(sel) => {
-            void handleShowdownConfirm(sel);
-          }}
-          onClose={() => setShowdownOpen(false)}
-        />
-      )}
-
-      {/* Manage Seats & Host Controls Modal */}
-      {seatsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                  {isHost ? 'Table Seats, Rebuys & Host Controls' : 'Seated Players'}
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Room {room.roomId} · Host: {room.hostName}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSeatsModalOpen(false)}
-                className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6 space-y-5">
-              <div className="space-y-2.5">
-                {sortedPlayers.map((tp) => {
-                  const pres = presenceById.get(tp.profileId);
-                  const isSeatHost = tp.profileId === room.hostPlayerId;
-                  const rebuyAmt = rebuyAmounts[tp.profileId] ?? room.config.startingStack;
-
-                  return (
-                    <div
-                      key={tp.profileId}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-3 h-3 rounded-full"
-                            style={{ backgroundColor: tp.avatarColor }}
-                          />
-                          <span className="text-sm font-semibold text-[var(--text-primary)]">
-                            {tp.name}
-                          </span>
-                          {isSeatHost && (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#D4AF37]">
-                              <Crown className="w-3 h-3" /> Host
-                            </span>
-                          )}
-                          <span
-                            className={`text-[11px] font-medium ${
-                              pres?.connected ? 'text-emerald-400' : 'text-amber-400'
-                            }`}
-                          >
-                            {pres?.connected ? 'Online' : 'Disconnected'}
-                          </span>
-                        </div>
-                        <span className="font-mono-tabular text-sm font-bold text-[var(--gold-accent)]">
-                          {formatChips(tp.balance)} chips
-                        </span>
-                      </div>
-
-                      {isHost && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border-subtle)] text-xs">
-                          <input
-                            type="number"
-                            min={1}
-                            value={rebuyAmt}
-                            onChange={(e) =>
-                              setRebuyAmounts((prev) => ({
-                                ...prev,
-                                [tp.profileId]: Math.max(1, Number(e.target.value)),
-                              }))
-                            }
-                            className="w-24 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono-tabular"
-                          />
-                          <button
-                            type="button"
-                            disabled={actionBusy}
-                            onClick={() =>
-                              void dispatchAction({
-                                kind: 'host-rebuy',
-                                targetPlayerId: tp.profileId,
-                                amount: rebuyAmt,
-                                mintIfBankShort: true,
-                              })
-                            }
-                            className="rounded-md bg-[#D4AF37] px-2.5 py-1 font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
-                          >
-                            Rebuy
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={actionBusy}
-                            onClick={() =>
-                              void dispatchAction({
-                                kind: 'host-sit-out',
-                                targetPlayerId: tp.profileId,
-                                sittingOut: !tp.voluntarySitOut,
-                              })
-                            }
-                            className="rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            {tp.voluntarySitOut ? 'Sit Back In' : 'Sit Out'}
-                          </button>
-
-                          {!isSeatHost && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() =>
-                                  void dispatchAction({
-                                    kind: 'host-transfer',
-                                    newHostPlayerId: tp.profileId,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 rounded-md border border-[#D4AF37]/40 px-2.5 py-1 text-[#D4AF37] hover:bg-[#D4AF37]/10 cursor-pointer"
-                              >
-                                <ShieldCheck className="w-3 h-3" />
-                                <span>Make Host</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() =>
-                                  void dispatchAction({
-                                    kind: 'host-remove-seat',
-                                    targetPlayerId: tp.profileId,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 rounded-md border border-red-500/35 px-2.5 py-1 text-red-400 hover:bg-red-500/10 cursor-pointer"
-                              >
-                                <UserMinus className="w-3 h-3" />
-                                <span>Remove</span>
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {isHost && (
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--gold-accent)]">
-                    Host Chip Bank Operations
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <select
-                      value={bankTargetId || sortedPlayers[0]?.profileId || ''}
-                      onChange={(e) => setBankTargetId(e.target.value)}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
-                    >
-                      {sortedPlayers.map((p) => (
-                        <option key={p.profileId} value={p.profileId}>
-                          {p.name} ({formatChips(p.balance)})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min={1}
-                      value={bankAmount}
-                      onChange={(e) => setBankAmount(Math.max(1, Number(e.target.value)))}
-                      className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-tabular"
-                    />
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() =>
-                        void dispatchAction({
-                          kind: 'host-bank-distribute',
-                          targetPlayerId: bankTargetId || sortedPlayers[0]?.profileId,
-                          amount: bankAmount,
-                          mintIfBankShort: true,
-                        })
-                      }
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 cursor-pointer"
-                    >
-                      Issue Chips
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() =>
-                        void dispatchAction({
-                          kind: 'host-bank-collect',
-                          targetPlayerId: bankTargetId || sortedPlayers[0]?.profileId,
-                          amount: bankAmount,
-                        })
-                      }
-                      className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
-                    >
-                      Collect to Bank
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Host Recovery Code Modal */}
-      {recoveryModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleClaimHostRecovery}
-            className="w-full max-w-md rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] p-6 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                Claim Host Recovery
-              </h2>
-              <button
-                type="button"
-                onClick={() => setRecoveryModalOpen(false)}
-                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Enter the room&apos;s Host Recovery Code while the host is disconnected to assume
-              host permissions.
-            </p>
-            <input
-              type="text"
-              required
-              value={recoveryCodeInput}
-              onChange={(e) => setRecoveryCodeInput(e.target.value)}
-              placeholder="e.g. A1B2C3D4"
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 font-mono-tabular text-sm uppercase tracking-wider"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRecoveryModalOpen(false)}
-                className="rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-xs text-[var(--text-secondary)] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!recoveryCodeInput.trim() || actionBusy}
-                className="rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
-              >
-                Verify &amp; Claim Host
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={Boolean(confirmAction)}
-        title={confirmAction?.title ?? ''}
-        message={confirmAction?.message ?? ''}
-        confirmLabel={confirmAction?.confirmLabel ?? 'Confirm'}
-        destructive={confirmAction?.destructive}
-        onConfirm={() => confirmAction?.onConfirm()}
-        onCancel={() => setConfirmAction(null)}
-      />
+      {renderOnlineModals()}
     </div>
   );
 };

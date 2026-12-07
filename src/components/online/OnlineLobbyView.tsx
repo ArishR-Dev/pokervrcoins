@@ -42,6 +42,8 @@ import {
 import { formatChips, generateId, PLAYER_AVATAR_COLORS } from '../../utils/format';
 import { ToastPayload, ToastType } from '../ui/ConfirmDialog';
 import { PokerChip } from '../ui/PokerChip';
+import { useViewportOrientation } from '../../hooks/useViewportOrientation';
+
 
 interface OnlineLobbyViewProps {
   settings: AppSettings;
@@ -95,6 +97,8 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   onBackDashboard,
   onNotify,
 }) => {
+
+
   const [subMode, setSubMode] = useState<'hub' | 'create' | 'join'>(
     pendingInvite ? 'join' : 'hub'
   );

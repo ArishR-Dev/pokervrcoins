@@ -14,6 +14,7 @@ import { StartGameWizard } from './components/setup/StartGameWizard';
 import { PokerTableView } from './components/table/PokerTableView';
 import { ConfirmDialog, ToastContainer, ToastItem, ToastPayload, ToastType } from './components/ui/ConfirmDialog';
 import { OfflineIndicator } from './components/ui/PWAInstallButton';
+import { useViewportOrientation } from './hooks/useViewportOrientation';
 import {
   clearAllVaultData,
   deletePlayerProfile,
@@ -81,6 +82,7 @@ interface ToastQueueState {
 }
 
 export default function App() {
+  const viewport = useViewportOrientation();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');

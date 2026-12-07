@@ -10,6 +10,7 @@ export interface ViewportState {
   isLandscape: boolean;
   isCompactHeight: boolean;
   isDesktopOval: boolean;
+  isMobile: boolean;
 }
 
 function readViewport(): ViewportState {
@@ -22,11 +23,13 @@ function readViewport(): ViewportState {
       isLandscape: true,
       isCompactHeight: false,
       isDesktopOval: true,
+      isMobile: false,
     };
   }
   const width = window.innerWidth;
   const height = window.innerHeight;
   const orientation: ScreenOrientation = width >= height ? 'landscape' : 'portrait';
+  const isMobile = false;
   return {
     width,
     height,
@@ -35,6 +38,7 @@ function readViewport(): ViewportState {
     isLandscape: orientation === 'landscape',
     isCompactHeight: height < 660,
     isDesktopOval: width >= 1024 && height >= 680,
+    isMobile,
   };
 }
 
