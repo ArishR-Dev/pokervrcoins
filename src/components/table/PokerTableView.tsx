@@ -65,6 +65,7 @@ import { MidGamePlayersModal } from './MidGamePlayersModal';
 import { PlayerBettingZone } from './PlayerBettingZone';
 import { RotatedSeatFrame } from './RotatedSeatFrame';
 import { ShowdownModal } from './ShowdownModal';
+import { MobilePokerTableView } from '../mobile/MobilePokerTableView';
 
 
 interface PokerTableViewProps {
@@ -1612,6 +1613,110 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
   );
 
 
+
+  const renderFlyingChipsOverlay = () => (
+    <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+      <AnimatePresence>
+        {chipFlights.map((flight) => (
+          <motion.div
+            key={flight.id}
+            initial={{
+              left: flight.fromX,
+              top: flight.fromY,
+              opacity: 0.96,
+              scale: 0.85,
+            }}
+            animate={{
+              left: flight.toX,
+              top: flight.toY,
+              opacity: [0.96, 1, 0],
+              scale: [0.85, 1.1, 0.92],
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed -translate-x-1/2 -translate-y-1/2 flex items-center gap-1"
+          >
+            <div className="flex -space-x-3 drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]">
+              {flight.chips.slice(0, 3).map((c, idx) => (
+                <PokerChip
+                  key={`${flight.id}-${idx}`}
+                  value={c.value}
+                  color={c.color}
+                  accentColor={c.accentColor}
+                  appearance={settings.chipAppearance}
+                  size={30}
+                  thickness={3}
+                />
+              ))}
+            </div>
+            <span className="font-mono-tabular text-[11px] font-bold text-[#E6C665] bg-black/80 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded shadow">
+              {flight.label ? `${flight.label} ` : ''}
+              {formatChips(flight.amount)}
+            </span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+
+  if (viewport.isMobile) {
+    return (
+      <>
+        <MobilePokerTableView
+          game={game}
+          settings={settings}
+          viewport={viewport}
+          sortedPlayers={sortedPlayers}
+          isTwoPlayerMode={isTwoPlayerMode}
+          activePlayer={activePlayer}
+          smallBlindPlayer={smallBlindPlayer ?? null}
+          bigBlindPlayer={bigBlindPlayer ?? null}
+          validLimits={validLimits}
+          potCalc={potCalc}
+          totalPot={totalPot}
+          potPulseKey={potPulseKey}
+          currentRoundName={currentRoundName}
+          stagedItems={stagedItems}
+          stagedTotal={stagedTotal}
+          stagedValidation={stagedValidation}
+          lastUndoableTxId={lastUndoableTxId}
+          bustedPlayers={bustedPlayers}
+          twoPlayerPortraitLayout={twoPlayerPortraitLayout}
+          twoPlayerLandscapeLayout={twoPlayerLandscapeLayout}
+          activeDrag={activeDrag}
+          hoveredTarget={hoveredTarget}
+          isHoveredValid={isHoveredValid}
+          onStartDrag={startDrag}
+          onRemoveSingleStagedChip={removeSingleStagedChip}
+          onStageChips={addChipsToStaging}
+          onSetStagedAmount={setExactStagedAmount}
+          onUndoChip={undoLastStagedChip}
+          onClearStaged={clearStagedChips}
+          onConfirmStaged={handleConfirmStagedBet}
+          onQuickAction={(action, amount) => handleBettingAction(action, amount)}
+          onManualForcedPost={handleManualForcedPost}
+          onPostBlindsAndStart={handlePostBlindsAndStart}
+          onStartWithoutForced={handleStartWithoutForced}
+          onAdvanceRound={(forceShowdown) =>
+            onUpdateGame(hostAdvanceRoundOrShowdown(game, forceShowdown), 'click')
+          }
+          onOpenShowdown={() => setShowdownOpen(true)}
+          onDealNextHand={handleDealNextHand}
+          onRequestFold={requestConfirmFold}
+          onRequestAllIn={requestConfirmAllIn}
+          onUndoTableTransfer={handleUndoTableTransfer}
+          onOpenMakeChange={() => setMakeChangeOpen(true)}
+          onOpenManageSeats={() => setManageSeatsOpen(true)}
+          onEndSession={onEndSession}
+          onNavigate={onNavigate}
+          onError={onError}
+          renderRotatedSeat={renderRotatedSeat}
+        />
+        {renderFlyingChipsOverlay()}
+        {renderModals()}
+      </>
+    );
+  }
 
   return (
     <div className={isTwoPlayerMode ? 'space-y-2.5' : 'space-y-2.5 sm:space-y-3.5'}>

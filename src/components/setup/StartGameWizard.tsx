@@ -330,7 +330,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
       </div>
 
       {/* Step Content */}
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-6">
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 space-y-5 sm:space-y-6">
         {step === 0 && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

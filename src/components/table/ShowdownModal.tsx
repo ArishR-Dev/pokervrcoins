@@ -98,15 +98,15 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5 sm:p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-          <div>
-            <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-xl font-bold text-[var(--text-primary)] truncate">
               Showdown &amp; Pot Payouts — Hand #{game.handNumber}
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
@@ -119,13 +119,13 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {game.pendingExcessRefunds.length > 0 && (
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
               Unmatched excess bet refunded automatically:{' '}

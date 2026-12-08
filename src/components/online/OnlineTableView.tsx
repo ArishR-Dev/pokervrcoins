@@ -64,6 +64,7 @@ import { MakeChangeModal } from './../table/MakeChangeModal';
 import { PlayerBettingZone } from './../table/PlayerBettingZone';
 import { RotatedSeatFrame } from './../table/RotatedSeatFrame';
 import { ShowdownModal } from './../table/ShowdownModal';
+import { MobileOnlineTableView } from '../mobile/MobileOnlineTableView';
 
 
 interface OnlineTableViewProps {
@@ -252,7 +253,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         ? calculatePotsWithInventory(game.players, game.potInventory, game.denominations, {
             isShowdown: game.phase === 'showdown',
           })
-        : { pots: [], totalPot: 0, mainPot: 0 },
+        : { pots: [], totalPot: 0, mainPot: 0, unmatchedExcessByPlayer: [] },
     [game]
   );
   const totalPot = useMemo(() => (game ? getTotalPotAmount(game) : 0), [game]);
@@ -1844,6 +1845,121 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
   );
 
 
+
+  const renderFlyingChipsOverlay = () => (
+    <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+      <AnimatePresence>
+        {chipFlights.map((flight) => (
+          <motion.div
+            key={flight.id}
+            initial={{
+              left: flight.fromX,
+              top: flight.fromY,
+              opacity: 0.96,
+              scale: 0.85,
+            }}
+            animate={{
+              left: flight.toX,
+              top: flight.toY,
+              opacity: [0.96, 1, 0],
+              scale: [0.85, 1.1, 0.92],
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed -translate-x-1/2 -translate-y-1/2 flex items-center gap-1"
+          >
+            <div className="flex -space-x-3 drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]">
+              {flight.chips.slice(0, 3).map((c, idx) => (
+                <PokerChip
+                  key={`${flight.id}-${idx}`}
+                  value={c.value}
+                  color={c.color}
+                  accentColor={c.accentColor}
+                  appearance={settings.chipAppearance}
+                  size={30}
+                  thickness={3}
+                />
+              ))}
+            </div>
+            <span className="font-mono-tabular text-[11px] font-bold text-[#E6C665] bg-black/80 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded shadow">
+              {flight.label ? `${flight.label} ` : ''}
+              {formatChips(flight.amount)}
+            </span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+
+  if (viewport.isMobile) {
+    return (
+      <>
+        <MobileOnlineTableView
+          room={room}
+          game={game}
+          credentials={credentials}
+          settings={settings}
+          viewport={viewport}
+          socketStatus={socketStatus}
+          isHost={isHost}
+          isPaused={isPaused}
+          isMyTurn={isMyTurn}
+          actionBusy={actionBusy}
+          myPlayer={myPlayer}
+          opponents={opponents}
+          activePlayer={activePlayer}
+          smallBlindPlayer={smallBlindPlayer ?? null}
+          bigBlindPlayer={bigBlindPlayer ?? null}
+          hostPresence={hostPresence}
+          presenceById={presenceById}
+          validLimits={validLimits}
+          potCalc={potCalc}
+          totalPot={totalPot}
+          potPulseKey={potPulseKey}
+          currentRoundName={currentRoundName}
+          stagedItems={stagedItems}
+          stagedTotal={stagedTotal}
+          stagedValidation={stagedValidation}
+          activeDrag={activeDrag}
+          hoveredTarget={hoveredTarget}
+          isHoveredValid={isHoveredValid}
+          boardNoteDraft={boardNoteDraft}
+          setBoardNoteDraft={setBoardNoteDraft}
+          editingBoardNote={editingBoardNote}
+          setEditingBoardNote={setEditingBoardNote}
+          onSaveBoardNote={(e) => {
+            void handleSaveBoardNote(e);
+          }}
+          onStartDrag={startDrag}
+          onRemoveSingleStagedChip={removeSingleStagedChip}
+          onStageChips={addChipsToStaging}
+          onSetStagedAmount={setExactStagedAmount}
+          onUndoChip={undoLastStagedChip}
+          onClearStaged={clearStagedChips}
+          onConfirmStaged={handleConfirmStagedBet}
+          onQuickAction={(action, amount) => {
+            void submitBetAction(action, amount);
+          }}
+          onManualForcedPost={handleManualForcedPost}
+          onDispatchAction={dispatchAction}
+          onOpenShowdown={() => setShowdownOpen(true)}
+          onRequestFold={requestConfirmFold}
+          onRequestAllIn={requestConfirmAllIn}
+          onOpenMakeChange={() => setMakeChangeOpen(true)}
+          onOpenManageSeats={() => setSeatsModalOpen(true)}
+          onOpenRecoveryModal={() => setRecoveryModalOpen(true)}
+          onCopyInvite={() => {
+            void handleCopyInvite();
+          }}
+          onLeaveToDashboard={onLeaveToDashboard}
+          onRequestEndRoom={onRequestEndRoom}
+          onError={(msg) => onNotify({ type: 'warning', title: 'Table notice', description: msg })}
+        />
+        {renderFlyingChipsOverlay()}
+        {renderOnlineModals()}
+      </>
+    );
+  }
 
   return (
     <div className="space-y-2.5 sm:space-y-3 overflow-x-hidden">

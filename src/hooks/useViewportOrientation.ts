@@ -29,7 +29,7 @@ function readViewport(): ViewportState {
   const width = window.innerWidth;
   const height = window.innerHeight;
   const orientation: ScreenOrientation = width >= height ? 'landscape' : 'portrait';
-  const isMobile = false;
+  const isMobile = width < 1024 || height < 500;
   return {
     width,
     height,

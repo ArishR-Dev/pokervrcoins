@@ -152,11 +152,11 @@ export const MakeChangeModal: React.FC<MakeChangeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5 sm:p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl border border-[#D4AF37]/45 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-2xl border border-[#D4AF37]/45 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div>

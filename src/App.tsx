@@ -15,6 +15,10 @@ import { PokerTableView } from './components/table/PokerTableView';
 import { ConfirmDialog, ToastContainer, ToastItem, ToastPayload, ToastType } from './components/ui/ConfirmDialog';
 import { OfflineIndicator } from './components/ui/PWAInstallButton';
 import { useViewportOrientation } from './hooks/useViewportOrientation';
+import { MobileAppShell } from './components/mobile/MobileAppShell';
+import { MobileDashboardView } from './components/mobile/MobileDashboardView';
+import { MobilePlayersView } from './components/mobile/MobilePlayersView';
+import { MobileGameHistoryView } from './components/mobile/MobileGameHistoryView';
 import {
   clearAllVaultData,
   deletePlayerProfile,
@@ -113,6 +117,7 @@ export default function App() {
     activePotTotal: number;
   } | null>(null);
   const [endOnlineRoomConfirmOpen, setEndOnlineRoomConfirmOpen] = useState(false);
+  const [quickJoinCode, setQuickJoinCode] = useState<string | null>(null);
 
   const playersRef = useRef<PlayerProfile[]>(players);
   playersRef.current = players;
@@ -1196,6 +1201,29 @@ export default function App() {
   const renderSection = () => {
     switch (activeSection) {
       case 'dashboard':
+        if (viewport.isMobile) {
+          return (
+            <MobileDashboardView
+              activeGame={activeGame}
+              onlineRoom={onlineRoom}
+              players={players}
+              history={combinedHistory}
+              settings={settings}
+              onNavigate={handleNavigate}
+              onSelectHistoryGame={(id) => {
+                setSelectedHistoryGameId(id);
+                setActiveSection('history');
+              }}
+              onQuickJoinCode={(code) => {
+                setQuickJoinCode(code);
+                handleNavigate('online-lobby');
+              }}
+              onRequestEndSession={activeGame ? requestEndSession : undefined}
+              autoClosedNotice={autoClosedNotice}
+              onDismissAutoClosedNotice={() => setAutoClosedNotice(null)}
+            />
+          );
+        }
         return (
           <DashboardView
             activeGame={activeGame}
@@ -1236,6 +1264,8 @@ export default function App() {
             onGoToTable={() => handleNavigate('online-table')}
             onBackDashboard={() => handleNavigate('dashboard')}
             onNotify={notify}
+            prefilledRoomCode={quickJoinCode}
+            onConsumePrefilledRoomCode={() => setQuickJoinCode(null)}
           />
         );
       case 'online-table':
@@ -1253,6 +1283,18 @@ export default function App() {
           />
         ) : null;
       case 'players':
+        if (viewport.isMobile) {
+          return (
+            <MobilePlayersView
+              players={players}
+              history={history}
+              activePlayerIds={activeGame ? activeGame.players.map((p) => p.profileId) : []}
+              onAddPlayer={handleAddPlayer}
+              onEditPlayer={handleEditPlayer}
+              onDeletePlayer={handleDeletePlayer}
+            />
+          );
+        }
         return (
           <PlayersView
             players={players}
@@ -1328,6 +1370,15 @@ export default function App() {
           />
         ) : null;
       case 'history':
+        if (viewport.isMobile) {
+          return (
+            <MobileGameHistoryView
+              history={combinedHistory}
+              selectedGameId={selectedHistoryGameId}
+              onSelectGame={setSelectedHistoryGameId}
+            />
+          );
+        }
         return (
           <GameHistoryView
             history={combinedHistory}
@@ -1392,83 +1443,102 @@ export default function App() {
         }
       : null;
 
+  const appContent = (
+    <>
+      {settings.animationsEnabled ? (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeSection}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {renderSection()}
+          </motion.div>
+        </AnimatePresence>
+      ) : (
+        renderSection()
+      )}
+
+      <ConfirmDialog
+        open={endSessionConfirmOpen && Boolean(activeGame)}
+        title="End Poker Session?"
+        warningBanner={endSessionWarningBanner}
+        message="Closing this session preserves all player balances, exact chip denominations, completed hands, and transaction records in Game History, then returns you to the Dashboard."
+        confirmLabel={
+          handInspection?.isActive && handInspection.activePotTotal > 0
+            ? 'Return Pot & End Session'
+            : 'End & Save Session'
+        }
+        cancelLabel="Keep Playing"
+        destructive={Boolean(handInspection?.isActive)}
+        onConfirm={() => {
+          if (activeGame) {
+            void executeCloseSession(activeGame, 'manual');
+          }
+        }}
+        onCancel={() => setEndSessionConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={endOnlineRoomConfirmOpen && Boolean(onlineRoom)}
+        title={`End Online Table — ${onlineRoom?.roomName ?? ''}?`}
+        warningBanner={endOnlineWarningBanner}
+        message="Ending this online room saves final balances, chip inventories, hands, and room audit history for all seated players and closes the live room."
+        confirmLabel={
+          onlineHandInspection?.isActive && onlineHandInspection.activePotTotal > 0
+            ? 'Return Pot & End Online Room'
+            : 'End Online Session'
+        }
+        cancelLabel="Keep Playing"
+        destructive={Boolean(onlineHandInspection?.isActive)}
+        onConfirm={() => {
+          setEndOnlineRoomConfirmOpen(false);
+          void handleSendOnlineAction({ kind: 'host-end-session' }).catch((err) =>
+            notify({
+              type: 'error',
+              title: 'Session closure failed',
+              description: err instanceof Error ? err.message : 'Unable to end online room.',
+            })
+          );
+        }}
+        onCancel={() => setEndOnlineRoomConfirmOpen(false)}
+      />
+
+      <ToastContainer
+        toasts={toastState.visible}
+        onDismiss={dismissToast}
+        inactivityWarning={inactivityWarningData}
+      />
+      <OfflineIndicator />
+    </>
+  );
+
   return (
     <ChipDragProvider appearance={settings.chipAppearance}>
-      <AppShell
-        activeSection={activeSection}
-        onNavigate={handleNavigate}
-        activeGame={activeGame}
-        onlineRoom={onlineRoom}
-        onRequestEndSession={activeGame ? requestEndSession : undefined}
-      >
-        {settings.animationsEnabled ? (
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeSection}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {renderSection()}
-            </motion.div>
-          </AnimatePresence>
-        ) : (
-          renderSection()
-        )}
-
-        <ConfirmDialog
-          open={endSessionConfirmOpen && Boolean(activeGame)}
-          title="End Poker Session?"
-          warningBanner={endSessionWarningBanner}
-          message="Closing this session preserves all player balances, exact chip denominations, completed hands, and transaction records in Game History, then returns you to the Dashboard."
-          confirmLabel={
-            handInspection?.isActive && handInspection.activePotTotal > 0
-              ? 'Return Pot & End Session'
-              : 'End & Save Session'
-          }
-          cancelLabel="Keep Playing"
-          destructive={Boolean(handInspection?.isActive)}
-          onConfirm={() => {
-            if (activeGame) {
-              void executeCloseSession(activeGame, 'manual');
-            }
-          }}
-          onCancel={() => setEndSessionConfirmOpen(false)}
-        />
-
-        <ConfirmDialog
-          open={endOnlineRoomConfirmOpen && Boolean(onlineRoom)}
-          title={`End Online Table — ${onlineRoom?.roomName ?? ''}?`}
-          warningBanner={endOnlineWarningBanner}
-          message="Ending this online room saves final balances, chip inventories, hands, and room audit history for all seated players and closes the live room."
-          confirmLabel={
-            onlineHandInspection?.isActive && onlineHandInspection.activePotTotal > 0
-              ? 'Return Pot & End Online Room'
-              : 'End Online Session'
-          }
-          cancelLabel="Keep Playing"
-          destructive={Boolean(onlineHandInspection?.isActive)}
-          onConfirm={() => {
-            setEndOnlineRoomConfirmOpen(false);
-            void handleSendOnlineAction({ kind: 'host-end-session' }).catch((err) =>
-              notify({
-                type: 'error',
-                title: 'Session closure failed',
-                description: err instanceof Error ? err.message : 'Unable to end online room.',
-              })
-            );
-          }}
-          onCancel={() => setEndOnlineRoomConfirmOpen(false)}
-        />
-
-        <ToastContainer
-          toasts={toastState.visible}
-          onDismiss={dismissToast}
-          inactivityWarning={inactivityWarningData}
-        />
-        <OfflineIndicator />
-      </AppShell>
+      {viewport.isMobile ? (
+        <MobileAppShell
+          activeSection={activeSection}
+          onNavigate={handleNavigate}
+          activeGame={activeGame}
+          onlineRoom={onlineRoom}
+          onRequestEndSession={activeGame ? requestEndSession : undefined}
+          isLandscapeShort={viewport.isLandscape && viewport.height < 500}
+        >
+          {appContent}
+        </MobileAppShell>
+      ) : (
+        <AppShell
+          activeSection={activeSection}
+          onNavigate={handleNavigate}
+          activeGame={activeGame}
+          onlineRoom={onlineRoom}
+          onRequestEndSession={activeGame ? requestEndSession : undefined}
+        >
+          {appContent}
+        </AppShell>
+      )}
     </ChipDragProvider>
   );
 }

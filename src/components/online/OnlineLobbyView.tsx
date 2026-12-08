@@ -43,6 +43,7 @@ import { formatChips, generateId, PLAYER_AVATAR_COLORS } from '../../utils/forma
 import { ToastPayload, ToastType } from '../ui/ConfirmDialog';
 import { PokerChip } from '../ui/PokerChip';
 import { useViewportOrientation } from '../../hooks/useViewportOrientation';
+import { MobileOnlineLobbyView } from '../mobile/MobileOnlineLobbyView';
 
 
 interface OnlineLobbyViewProps {
@@ -74,6 +75,8 @@ interface OnlineLobbyViewProps {
   onGoToTable: () => void;
   onBackDashboard: () => void;
   onNotify: (input: string | ToastPayload, type?: ToastType) => void;
+  prefilledRoomCode?: string | null;
+  onConsumePrefilledRoomCode?: () => void;
 }
 
 const STACK_PRESETS = [1000, 2500, 5000, 10000];
@@ -96,9 +99,10 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   onGoToTable,
   onBackDashboard,
   onNotify,
+  prefilledRoomCode,
+  onConsumePrefilledRoomCode,
 }) => {
-
-
+  const viewport = useViewportOrientation();
   const [subMode, setSubMode] = useState<'hub' | 'create' | 'join'>(
     pendingInvite ? 'join' : 'hub'
   );
@@ -278,6 +282,115 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       setJoining(false);
     }
   };
+
+  const resetJoinState = () => {
+    onClearPendingInvite();
+    setActiveInvite(null);
+    setVerifiedRoomCode(null);
+    setInvitePreview(null);
+    setPreviewError('');
+    setSubMode('hub');
+  };
+
+  useEffect(() => {
+    if (!prefilledRoomCode || room) return;
+    const cleaned = prefilledRoomCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
+    onConsumePrefilledRoomCode?.();
+    if (!cleaned) return;
+    setJoinMethodTab('code');
+    setRoomCodeInput(cleaned);
+    setSubMode('hub');
+    if (cleaned.length === 6 && !/[OI01L]/.test(cleaned)) {
+      setCodeError('');
+      setVerifyingCode(true);
+      apiVerifyRoomCode(cleaned)
+        .then(({ preview }) => {
+          setActiveInvite(null);
+          setVerifiedRoomCode(cleaned);
+          setInvitePreview(preview);
+          setPreviewError('');
+          setJoinAttemptId(generateId('join'));
+          setSubMode('join');
+        })
+        .catch((err) => {
+          setCodeError(
+            err instanceof Error ? err.message : 'Unable to verify room code. Check your connection.'
+          );
+        })
+        .finally(() => {
+          setVerifyingCode(false);
+        });
+    }
+  }, [prefilledRoomCode, room, onConsumePrefilledRoomCode]);
+
+  if (viewport.isMobile) {
+    return (
+      <MobileOnlineLobbyView
+        settings={settings}
+        room={room}
+        credentials={credentials}
+        socketStatus={socketStatus}
+        savedRooms={savedRooms}
+        subMode={subMode}
+        setSubMode={setSubMode}
+        joinMethodTab={joinMethodTab}
+        setJoinMethodTab={setJoinMethodTab}
+        roomName={roomName}
+        setRoomName={setRoomName}
+        hostName={hostName}
+        setHostName={setHostName}
+        hostColor={hostColor}
+        setHostColor={setHostColor}
+        maxPlayers={maxPlayers}
+        setMaxPlayers={setMaxPlayers}
+        startingStack={startingStack}
+        setStartingStack={setStartingStack}
+        smallBlind={smallBlind}
+        setSmallBlind={setSmallBlind}
+        bigBlind={bigBlind}
+        setBigBlind={setBigBlind}
+        ante={ante}
+        setAnte={setAnte}
+        bettingFormat={bettingFormat}
+        setBettingFormat={setBettingFormat}
+        bankMultiplier={bankMultiplier}
+        setBankMultiplier={setBankMultiplier}
+        denominations={denominations}
+        creating={creating}
+        createError={createError}
+        onCreateSubmit={handleCreateSubmit}
+        roomCodeInput={roomCodeInput}
+        setRoomCodeInput={setRoomCodeInput}
+        codeError={codeError}
+        setCodeError={setCodeError}
+        verifyingCode={verifyingCode}
+        verifiedRoomCode={verifiedRoomCode}
+        inviteInput={inviteInput}
+        setInviteInput={setInviteInput}
+        activeInvite={activeInvite}
+        invitePreview={invitePreview}
+        previewLoading={previewLoading}
+        previewError={previewError}
+        setPreviewError={setPreviewError}
+        joinName={joinName}
+        setJoinName={setJoinName}
+        joinColor={joinColor}
+        setJoinColor={setJoinColor}
+        joining={joining}
+        onVerifyRoomCode={handleVerifyRoomCode}
+        onInspectManualInvite={handleInspectManualInvite}
+        onJoinSubmit={handleJoinSubmit}
+        onResetJoinState={resetJoinState}
+        onReconnectSaved={onReconnectSaved}
+        onSendAction={onSendAction}
+        onLeaveLocalView={onLeaveLocalView}
+        onEndRoom={onEndRoom}
+        onGoToTable={onGoToTable}
+        onBackDashboard={onBackDashboard}
+        onNotify={onNotify}
+      />
+    );
+  }
 
   // ACTIVE LOBBY / WAITING ROOM VIEW
   if (room && credentials) {

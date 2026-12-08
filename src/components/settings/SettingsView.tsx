@@ -64,7 +64,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Audio, Animations & Theme */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 space-y-5">
         <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
           Experience &amp; Appearance
         </h2>
@@ -168,7 +168,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Default Table & Blinds Configuration */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
             Default Game Presets
@@ -279,7 +279,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Backup, Restore & Reset */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 space-y-4">
         <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
           Local Storage, Backup &amp; Reset
         </h2>
