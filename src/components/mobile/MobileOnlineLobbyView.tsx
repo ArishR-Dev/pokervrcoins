@@ -28,6 +28,7 @@ import {
   AppSettings,
   BettingFormat,
   ChipDenomination,
+  OnlineCardMode,
   OnlineInvitePreview,
   OnlinePlayerCredentials,
   OnlineRoomPublicView,
@@ -35,7 +36,9 @@ import {
 import { buildInviteUrl, OnlineActionPayload, SocketConnectionStatus } from '../../services/onlineClient';
 import { formatChips, PLAYER_AVATAR_COLORS } from '../../utils/format';
 import { ToastPayload, ToastType } from '../ui/ConfirmDialog';
+import { NumberStepperInput } from '../ui/NumberStepperInput';
 import { PokerChip } from '../ui/PokerChip';
+import { SelectDropdown } from '../ui/SelectDropdown';
 import { MobileBottomSheet } from './MobileBottomSheet';
 
 interface MobileOnlineLobbyViewProps {
@@ -69,6 +72,8 @@ interface MobileOnlineLobbyViewProps {
   setBettingFormat: (v: BettingFormat) => void;
   bankMultiplier: number;
   setBankMultiplier: (v: number) => void;
+  cardMode: OnlineCardMode;
+  setCardMode: (v: OnlineCardMode) => void;
   denominations: ChipDenomination[];
   creating: boolean;
   createError: string;
@@ -97,6 +102,7 @@ interface MobileOnlineLobbyViewProps {
   onJoinSubmit: (e: React.FormEvent) => void;
   onResetJoinState: () => void;
   onReconnectSaved: (cred: OnlinePlayerCredentials) => Promise<void>;
+  onRemoveSavedRoom?: (roomId: string) => void | Promise<void>;
   onSendAction: (payload: OnlineActionPayload) => Promise<void>;
   onLeaveLocalView: () => void;
   onEndRoom: () => void;
@@ -137,6 +143,8 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
   setBettingFormat,
   bankMultiplier,
   setBankMultiplier,
+  cardMode,
+  setCardMode,
   denominations,
   creating,
   createError,
@@ -164,6 +172,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
   onJoinSubmit,
   onResetJoinState,
   onReconnectSaved,
+  onRemoveSavedRoom,
   onSendAction,
   onLeaveLocalView,
   onEndRoom,
@@ -248,11 +257,11 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
     return (
       <div className="space-y-4">
         {/* Compact Room Header */}
-        <section className="rounded-2xl border border-[#D4AF37]/30 poker-felt-surface p-4 space-y-3 shadow-lg">
+        <section className="rounded-2xl border border-[var(--gold-accent)]/30 poker-felt-surface celestial-prism-border p-4 space-y-3 shadow-lg">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em]">
-                <span className="text-[#E6C665] inline-flex items-center gap-1">
+                <span className="text-[var(--gold-bright)] inline-flex items-center gap-1">
                   <Globe className="w-3.5 h-3.5" />
                   <span>Online Lobby</span>
                 </span>
@@ -277,9 +286,15 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
               <h1 className="font-display text-xl font-bold text-[#F5F2EB] mt-1 truncate">
                 {room.roomName}
               </h1>
-              <p className="text-xs text-[#E2DFD7]/80 font-mono-tabular mt-0.5">
-                Host {room.hostName} · {room.presences.length}/{room.maxPlayers} seated ·{' '}
-                {availableSeats} open
+              <p className="text-xs text-[#E2DFD7]/80 font-mono-tabular mt-0.5 flex flex-wrap items-center gap-1">
+                <span className="inline-flex items-center gap-1">
+                  <span>{room.hostName}</span>
+                  <Crown className="w-3 h-3 text-[var(--gold-bright)]" aria-label="Room host" />
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {room.presences.length}/{room.maxPlayers} seated · {availableSeats} open
+                </span>
               </p>
             </div>
 
@@ -287,7 +302,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
               type="button"
               onClick={() => setRulesSheetOpen(true)}
               aria-label="View table rules"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-white/15 bg-black/30 text-[#E6C665] cursor-pointer shrink-0"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-white/15 bg-black/30 text-[var(--gold-bright)] cursor-pointer shrink-0"
             >
               <Settings2 className="w-4 h-4" />
             </button>
@@ -298,7 +313,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
             <button
               type="button"
               onClick={onGoToTable}
-              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 text-sm font-bold text-[#0B0D0E] active:scale-[0.98] transition-transform cursor-pointer"
+              className="luxury-gold-btn w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold active:scale-[0.98] transition-transform cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>Enter Live Table</span>
@@ -308,10 +323,10 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
 
         {/* Host Room Code & Invite Card */}
         {isHost && (
-          <section className="rounded-2xl border border-[#D4AF37]/35 bg-[var(--bg-surface)] p-4 space-y-3">
+          <section className="rounded-2xl border border-[var(--gold-accent)]/35 bg-[var(--bg-surface)] celestial-prism-border p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <Hash className="w-4 h-4 text-[#D4AF37]" />
+                <Hash className="w-4 h-4 text-[var(--gold-accent)]" />
                 <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
                   Room Code &amp; Invites
                 </h2>
@@ -333,13 +348,13 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
             ) : (
               <div
                 data-testid="host-room-code-display"
-                className="rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-canvas)] px-4 py-3 flex items-center justify-between gap-3"
+                className="rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-canvas)] px-4 py-3 flex items-center justify-between gap-3"
               >
                 <div>
                   <span className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
                     Room Code
                   </span>
-                  <strong className="font-mono-tabular text-2xl font-bold tracking-[0.22em] text-[#E6C665] select-all">
+                  <strong className="font-mono-tabular text-2xl font-bold tracking-[0.22em] text-[var(--gold-accent)] select-all">
                     {room.roomCode || '------'}
                   </strong>
                 </div>
@@ -347,7 +362,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   type="button"
                   data-testid="host-copy-code-btn"
                   onClick={handleCopyRoomCode}
-                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-3.5 text-xs font-bold text-[#0B0D0E] cursor-pointer shrink-0"
+                  className="luxury-gold-btn min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold cursor-pointer shrink-0"
                 >
                   {copiedRoomCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedRoomCode ? 'Copied' : 'Copy'}</span>
@@ -360,7 +375,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyInvite}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/12 px-3 text-xs font-bold text-[#E6C665] cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/12 px-3 text-xs font-bold text-[var(--gold-accent)] cursor-pointer"
                 >
                   {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedLink ? 'Copied Link' : 'Copy Link'}</span>
@@ -370,7 +385,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   onClick={handleShareInvite}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
                 >
-                  <Share2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <Share2 className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                   <span>Share Invite</span>
                 </button>
               </div>
@@ -379,16 +394,17 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
         )}
 
         {/* Seated Players List */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <section className="rounded-2xl luxury-card celestial-prism-border p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-[#D4AF37]" />
+                <Users className="w-4 h-4 text-[var(--gold-accent)]" />
                 <span>
                   Seated ({room.presences.length}/{room.maxPlayers})
                 </span>
               </h2>
               <p className="text-[11px] font-mono-tabular text-[var(--text-muted)]">
+                {(room.config.cardMode ?? 'coins-only') === 'cards' ? 'With Cards' : 'Coins Only'} ·{' '}
                 Stack {formatChips(room.config.startingStack)} · Blinds{' '}
                 {formatChips(room.config.bettingConfig.smallBlind)}/
                 {formatChips(room.config.bettingConfig.bigBlind)}
@@ -406,7 +422,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold cursor-pointer ${
                   myPresence.ready
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-[#D4AF37] text-[#0B0D0E]'
+                    : 'luxury-gold-btn'
                 }`}
               >
                 <UserCheck className="w-4 h-4" />
@@ -423,7 +439,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   key={p.playerId}
                   className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 ${
                     isMe
-                      ? 'border-[#D4AF37]/60 bg-[#D4AF37]/10'
+                      ? 'border-[var(--gold-accent)]/60 bg-[var(--gold-accent)]/10'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
                   }`}
                 >
@@ -435,16 +451,22 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                       {p.name.slice(0, 2).toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                        {p.name}
-                        {isMe ? ' (You)' : ''}
+                      <p className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1 min-w-0">
+                        <span className="truncate">{p.name}</span>
+                        {p.isHost && (
+                          <Crown
+                            className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0"
+                            aria-label="Room host"
+                          />
+                        )}
+                        {isMe && <span className="text-[var(--gold-accent)] shrink-0">(You)</span>}
                       </p>
                       <p className="text-[11px] font-mono-tabular text-[var(--text-muted)]">
                         Seat {p.seatIndex + 1} ·{' '}
                         <span className={p.connected ? 'text-emerald-400' : 'text-amber-400'}>
                           {p.connected ? 'Connected' : 'Offline'}
                         </span>
-                        {p.isHost ? ' · Host' : p.ready ? ' · Ready' : ' · Waiting'}
+                        {p.isHost || p.ready ? ' · Ready' : ' · Waiting'}
                       </p>
                     </div>
                   </div>
@@ -484,7 +506,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   onNotify({ type: 'error', title: 'Cannot start table', description: err.message })
                 )
               }
-              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0B0D0E] disabled:opacity-45 cursor-pointer"
+              className="luxury-gold-btn w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl px-5 text-sm font-bold disabled:opacity-45 cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>
@@ -547,7 +569,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                     onClick={() => onSendAction({ kind: 'host-regenerate-code' })}
                     className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <RefreshCw className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                     <span>New Code</span>
                   </button>
                   <button
@@ -593,7 +615,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                     onClick={() => onSendAction({ kind: 'host-regenerate-invite' })}
                     className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <RefreshCw className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                     <span>New Link</span>
                   </button>
                   <button
@@ -616,7 +638,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                      <KeyRound className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <KeyRound className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                       <span>Host Recovery Code</span>
                     </span>
                     <strong className="font-mono-tabular text-sm text-[var(--text-primary)] block mt-0.5">
@@ -634,7 +656,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                         // ignore
                       }
                     }}
-                    className="min-h-[38px] rounded-lg border border-[#D4AF37]/40 px-3 text-xs font-semibold text-[var(--gold-accent)] cursor-pointer shrink-0"
+                    className="min-h-[38px] rounded-lg border border-[var(--gold-accent)]/40 px-3 text-xs font-semibold text-[var(--gold-accent)] cursor-pointer shrink-0"
                   >
                     {copiedRecovery ? 'Copied' : 'Copy'}
                   </button>
@@ -653,6 +675,58 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
         >
           <div className="space-y-4">
             <dl className="space-y-2.5 text-xs">
+              <div className="flex justify-between">
+                <dt className="text-[var(--text-secondary)]">Table Mode</dt>
+                <dd className="font-semibold text-[var(--gold-accent)]">
+                  {(room.config.cardMode ?? 'coins-only') === 'cards'
+                    ? "With Cards (Hold'em)"
+                    : 'Only Virtual Coins'}
+                </dd>
+              </div>
+              {isHost && room.status === 'lobby' && (
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSendAction({ kind: 'host-set-card-mode', cardMode: 'cards' }).catch(
+                        (err) =>
+                          onNotify({
+                            type: 'error',
+                            title: 'Mode update failed',
+                            description: err.message,
+                          })
+                      )
+                    }
+                    className={`min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
+                      (room.config.cardMode ?? 'coins-only') === 'cards'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    With Cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSendAction({ kind: 'host-set-card-mode', cardMode: 'coins-only' }).catch(
+                        (err) =>
+                          onNotify({
+                            type: 'error',
+                            title: 'Mode update failed',
+                            description: err.message,
+                          })
+                      )
+                    }
+                    className={`min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
+                      (room.config.cardMode ?? 'coins-only') === 'coins-only'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Only Virtual Coins
+                  </button>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-[var(--text-secondary)]">Format</dt>
                 <dd className="font-semibold capitalize text-[var(--text-primary)]">
@@ -719,9 +793,9 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
           <span>Back to Online Hub</span>
         </button>
 
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[var(--bg-surface)] p-4 space-y-4">
+        <section className="rounded-2xl border border-[var(--gold-accent)]/35 bg-[var(--bg-surface)] celestial-prism-border p-4 space-y-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--gold-accent)]">
               {verifiedRoomCode ? `Room Code ${verifiedRoomCode}` : 'Private Online Table Invite'}
             </p>
             <h1 className="mt-1 font-display text-xl font-bold text-[var(--text-primary)]">
@@ -765,6 +839,14 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                     {formatChips(invitePreview.startingStack)}
                   </strong>
                 </div>
+                <div className="col-span-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                  <span className="text-[var(--text-muted)]">Table Mode</span>
+                  <strong className="text-[var(--gold-accent)]">
+                    {(invitePreview.cardMode ?? 'coins-only') === 'cards'
+                      ? "With Cards (Hold'em)"
+                      : 'Only Virtual Coins'}
+                  </strong>
+                </div>
               </div>
 
               {existingSaved && invitePreview.status !== 'closed' && (
@@ -799,7 +881,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                       value={joinName}
                       onChange={(e) => setJoinName(e.target.value)}
                       placeholder="Enter your name..."
-                      className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
                     />
                   </div>
 
@@ -814,7 +896,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                           type="button"
                           onClick={() => setJoinColor(color)}
                           className={`w-9 h-9 rounded-full border-2 cursor-pointer ${
-                            joinColor === color ? 'border-[#D4AF37] scale-110' : 'border-transparent'
+                            joinColor === color ? 'border-[var(--gold-accent)] scale-110' : 'border-transparent'
                           }`}
                           style={{ backgroundColor: color }}
                         />
@@ -825,7 +907,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   <button
                     type="submit"
                     disabled={joining || !joinName.trim()}
-                    className="w-full min-h-[48px] rounded-2xl bg-[#D4AF37] text-sm font-bold text-[#0B0D0E] disabled:opacity-45 cursor-pointer"
+                    className="luxury-gold-btn w-full min-h-[48px] rounded-2xl text-sm font-bold disabled:opacity-45 cursor-pointer"
                   >
                     {joining ? 'Joining Table...' : 'Join Online Table'}
                   </button>
@@ -853,10 +935,10 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
 
         <form
           onSubmit={onCreateSubmit}
-          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-5"
+          className="rounded-2xl luxury-card celestial-prism-border p-4 space-y-5"
         >
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--gold-accent)]">
               Host Online Setup
             </p>
             <h1 className="mt-1 font-display text-xl font-bold text-[var(--text-primary)]">
@@ -875,22 +957,88 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 maxLength={40}
                 value={roomName}
                 onChange={(e) => setRoomName(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Your Host Display Name
+                Your Name
               </label>
               <input
                 type="text"
                 required
                 maxLength={28}
+                placeholder="Enter your name"
                 value={hostName}
                 onChange={(e) => setHostName(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-medium text-[var(--text-secondary)]">
+              Online Table Mode
+            </label>
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                data-testid="create-mode-cards-btn"
+                onClick={() => setCardMode('cards')}
+                className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                  cardMode === 'cards'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[var(--text-primary)]">
+                    With Cards (Texas Hold&apos;em)
+                  </span>
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                      cardMode === 'cards'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {cardMode === 'cards' && <Check className="w-2.5 h-2.5 text-[var(--accent-ink)]" />}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Deals private hole cards and Flop, Turn &amp; River cards across every player&apos;s phone.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                data-testid="create-mode-coins-btn"
+                onClick={() => setCardMode('coins-only')}
+                className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                  cardMode === 'coins-only'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[var(--text-primary)]">
+                    Only Virtual Coins
+                  </span>
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                      cardMode === 'coins-only'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {cardMode === 'coins-only' && <Check className="w-2.5 h-2.5 text-[var(--accent-ink)]" />}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Use physical cards at your table — CHIPORA manages chips, blinds &amp; side pots.
+                </p>
+              </button>
             </div>
           </div>
 
@@ -906,7 +1054,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   onClick={() => setMaxPlayers(cap)}
                   className={`min-h-[44px] rounded-xl border font-mono-tabular text-xs font-bold cursor-pointer ${
                     maxPlayers === cap
-                      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0B0D0E]'
+                      ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]'
                   }`}
                 >
@@ -918,7 +1066,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-[var(--text-secondary)] mb-2">
-              Host Avatar Color
+              Your Avatar Color
             </label>
             <div className="flex flex-wrap gap-2.5">
               {PLAYER_AVATAR_COLORS.map((color) => (
@@ -927,7 +1075,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   type="button"
                   onClick={() => setHostColor(color)}
                   className={`w-9 h-9 rounded-full border-2 cursor-pointer ${
-                    hostColor === color ? 'border-[#D4AF37] scale-110' : 'border-transparent'
+                    hostColor === color ? 'border-[var(--gold-accent)] scale-110' : 'border-transparent'
                   }`}
                   style={{ backgroundColor: color }}
                 />
@@ -947,7 +1095,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                   onClick={() => setStartingStack(preset)}
                   className={`min-h-[42px] rounded-xl border font-mono-tabular text-xs font-bold cursor-pointer ${
                     startingStack === preset
-                      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0B0D0E]'
+                      ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]'
                   }`}
                 >
@@ -955,58 +1103,68 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 </button>
               ))}
             </div>
-            <input
-              type="number"
+            <NumberStepperInput
               min={10}
+              step={100}
+              ariaLabel="Starting Chips Per Player"
               value={startingStack}
-              onChange={(e) => setStartingStack(Math.max(10, Number(e.target.value)))}
-              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 font-mono-tabular text-sm text-[var(--text-primary)]"
+              onChange={(val) => setStartingStack(Math.max(10, val))}
+              className="rounded-xl"
+              inputClassName="min-h-[44px]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Small Blind</label>
-              <input
-                type="number"
+              <NumberStepperInput
                 min={0}
+                step={5}
+                ariaLabel="Small Blind"
                 value={smallBlind}
-                onChange={(e) => setSmallBlind(Math.max(0, Number(e.target.value)))}
-                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-mono-tabular text-sm"
+                onChange={(val) => setSmallBlind(Math.max(0, val))}
+                className="rounded-xl"
+                inputClassName="min-h-[44px]"
               />
             </div>
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Big Blind</label>
-              <input
-                type="number"
+              <NumberStepperInput
                 min={0}
+                step={10}
+                ariaLabel="Big Blind"
                 value={bigBlind}
-                onChange={(e) => setBigBlind(Math.max(0, Number(e.target.value)))}
-                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-mono-tabular text-sm"
+                onChange={(val) => setBigBlind(Math.max(0, val))}
+                className="rounded-xl"
+                inputClassName="min-h-[44px]"
               />
             </div>
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Ante</label>
-              <input
-                type="number"
+              <NumberStepperInput
                 min={0}
+                step={5}
+                ariaLabel="Ante"
                 value={ante}
-                onChange={(e) => setAnte(Math.max(0, Number(e.target.value)))}
-                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-mono-tabular text-sm"
+                onChange={(val) => setAnte(Math.max(0, val))}
+                className="rounded-xl"
+                inputClassName="min-h-[44px]"
               />
             </div>
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Betting Rules</label>
-              <select
+              <SelectDropdown<BettingFormat>
+                ariaLabel="Betting Rules"
                 value={bettingFormat}
-                onChange={(e) => setBettingFormat(e.target.value as BettingFormat)}
-                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
-              >
-                <option value="no-limit">No-Limit</option>
-                <option value="pot-limit">Pot-Limit</option>
-                <option value="fixed-limit">Fixed-Limit</option>
-                <option value="custom">Custom</option>
-              </select>
+                onChange={setBettingFormat}
+                options={[
+                  { value: 'no-limit', label: 'No-Limit' },
+                  { value: 'pot-limit', label: 'Pot-Limit' },
+                  { value: 'fixed-limit', label: 'Fixed-Limit' },
+                  { value: 'custom', label: 'Custom' },
+                ]}
+                triggerClassName="min-h-[44px] rounded-xl text-xs"
+              />
             </div>
           </div>
 
@@ -1014,15 +1172,17 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
             <label className="block text-xs text-[var(--text-secondary)]">
               Chip Bank Reserve Multiplier
             </label>
-            <select
+            <SelectDropdown<number>
+              ariaLabel="Chip Bank Reserve Multiplier"
               value={bankMultiplier}
-              onChange={(e) => setBankMultiplier(Number(e.target.value))}
-              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs"
-            >
-              <option value={1}>1× Player Total</option>
-              <option value={2}>2× Player Total</option>
-              <option value={4}>4× Player Total</option>
-            </select>
+              onChange={setBankMultiplier}
+              options={[
+                { value: 1, label: '1× Player Total' },
+                { value: 2, label: '2× Player Total' },
+                { value: 4, label: '4× Player Total' },
+              ]}
+              triggerClassName="min-h-[44px] rounded-xl text-xs"
+            />
           </div>
 
           <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1047,7 +1207,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
           <button
             type="submit"
             disabled={creating}
-            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0B0D0E] disabled:opacity-50 cursor-pointer"
+            className="luxury-gold-btn w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl px-5 text-sm font-bold disabled:opacity-50 cursor-pointer"
           >
             <Globe className="w-4 h-4" />
             <span>{creating ? 'Creating Room...' : 'Create Online Room'}</span>
@@ -1062,7 +1222,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--gold-accent)]">
             Remote Multiplayer
           </p>
           <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">
@@ -1079,22 +1239,22 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
       </div>
 
       {/* Host Create Felt Card */}
-      <section className="rounded-3xl border border-[#D4AF37]/30 poker-felt-surface p-4 space-y-3 shadow-xl">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E6C665]">
+      <section className="rounded-3xl border border-[var(--gold-accent)]/30 poker-felt-surface celestial-prism-border p-4.5 space-y-3 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--gold-bright)]">
           <Crown className="w-3.5 h-3.5" />
           <span>Host a Private Table</span>
         </div>
-        <h2 className="font-display text-lg font-bold text-[#F5F2EB]">
+        <h2 className="font-display text-lg font-bold text-[#F6F3EC]">
           Create Online Poker Room
         </h2>
-        <p className="text-xs leading-relaxed text-[#E2DFD7]/80">
+        <p className="text-xs leading-relaxed text-[#E2DFD7]/82">
           Host 2–8 players across separate phones with live WebSocket chips, blinds, and pots.
         </p>
         <button
           type="button"
           data-testid="open-create-online-btn"
           onClick={() => setSubMode('create')}
-          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0B0D0E] active:scale-[0.98] transition-transform cursor-pointer"
+          className="luxury-gold-btn w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl px-5 text-sm font-bold cursor-pointer"
         >
           <Globe className="w-4 h-4" />
           <span>Create Online Table</span>
@@ -1102,13 +1262,13 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
       </section>
 
       {/* Join with Code or Invite Link Card */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+      <section className="luxury-card celestial-prism-border rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
             {joinMethodTab === 'code' ? (
-              <Hash className="w-4 h-4 text-[#D4AF37]" />
+              <Hash className="w-4 h-4 text-[var(--gold-accent)]" />
             ) : (
-              <Link2 className="w-4 h-4 text-[#D4AF37]" />
+              <Link2 className="w-4 h-4 text-[var(--gold-accent)]" />
             )}
             <span>Join Friends</span>
           </span>
@@ -1123,7 +1283,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
               }}
               className={`min-h-[34px] px-3 rounded-lg font-semibold cursor-pointer ${
                 joinMethodTab === 'code'
-                  ? 'bg-[#D4AF37] text-[#0B0D0E]'
+                  ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
@@ -1138,7 +1298,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
               }}
               className={`min-h-[34px] px-3 rounded-lg font-semibold cursor-pointer ${
                 joinMethodTab === 'link'
-                  ? 'bg-[#D4AF37] text-[#0B0D0E]'
+                  ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
@@ -1167,7 +1327,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 if (codeError) setCodeError('');
               }}
               placeholder="AB7K92"
-              className="w-full min-h-[50px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-center font-mono-tabular text-xl font-bold tracking-[0.28em] uppercase text-[var(--text-primary)] placeholder:tracking-[0.2em] placeholder:text-[var(--text-muted)]/50 focus:outline-none focus:border-[#D4AF37]"
+              className="w-full min-h-[50px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-center font-mono-tabular text-xl font-bold tracking-[0.28em] uppercase text-[var(--text-primary)] placeholder:tracking-[0.2em] placeholder:text-[var(--text-muted)]/50 focus:outline-none focus:border-[var(--gold-accent)]"
             />
             {codeError && (
               <p
@@ -1181,7 +1341,7 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
               type="submit"
               data-testid="join-room-code-btn"
               disabled={verifyingCode || roomCodeInput.length < 6}
-              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-[#D4AF37]/15 text-xs font-bold text-[#D4AF37] disabled:opacity-45 cursor-pointer"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/15 text-xs font-bold text-[var(--gold-accent)] disabled:opacity-45 cursor-pointer"
             >
               {verifyingCode ? (
                 <>
@@ -1203,13 +1363,13 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
                 if (previewError) setPreviewError('');
               }}
               placeholder="https://.../j/K7M9P2-x8Qp2L or K7M9P2-x8Qp2L"
-              className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+              className="w-full min-h-[46px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
             />
             {previewError && <p className="text-xs text-red-400">{previewError}</p>}
             <button
               type="submit"
               disabled={!inviteInput.trim()}
-              className="w-full min-h-[46px] rounded-xl border border-[#D4AF37]/50 bg-[#D4AF37]/15 text-xs font-bold text-[#D4AF37] disabled:opacity-45 cursor-pointer"
+              className="w-full min-h-[46px] rounded-xl border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/15 text-xs font-bold text-[var(--gold-accent)] disabled:opacity-45 cursor-pointer"
             >
               Inspect Invite &amp; Join
             </button>
@@ -1219,33 +1379,54 @@ export const MobileOnlineLobbyView: React.FC<MobileOnlineLobbyViewProps> = ({
 
       {/* Saved Online Rooms on This Device */}
       {savedRooms.length > 0 && (
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
-          <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
-            Saved Online Sessions
-          </h2>
+        <section className="luxury-card celestial-prism-border rounded-2xl p-4 space-y-2.5">
+          <div>
+            <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
+              Saved Online Sessions
+            </h2>
+            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+              Rejoin an active table if you refreshed or lost connection.
+            </p>
+          </div>
           <div className="divide-y divide-[var(--border-subtle)]">
             {savedRooms.slice(0, 5).map((item) => (
-              <button
+              <div
                 key={item.roomId}
-                type="button"
-                onClick={() => onReconnectSaved(item)}
-                className="w-full min-h-[56px] py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                className="min-h-[56px] py-2.5 flex items-center justify-between gap-2"
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                    {item.roomName}
-                  </p>
-                  <p className="text-xs text-[var(--text-muted)] font-mono-tabular truncate">
-                    {item.roomId} · {item.playerName}
-                    {item.isHost ? ' (Host)' : ''}
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/12 px-3 py-1.5 text-xs font-semibold text-[#D4AF37] shrink-0">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Reconnect</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onReconnectSaved(item)}
+                  className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                      {item.roomName}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)] font-mono-tabular flex items-center gap-1 truncate">
+                      <span>{item.roomId} · {item.playerName}</span>
+                      {item.isHost && (
+                        <Crown className="w-3 h-3 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
+                      )}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/12 px-3 py-1.5 text-xs font-semibold text-[var(--gold-accent)] shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Reconnect</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+                {onRemoveSavedRoom && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveSavedRoom(item.roomId)}
+                    aria-label={`Remove saved session ${item.roomName}`}
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-red-400 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </section>

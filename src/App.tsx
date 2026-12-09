@@ -13,6 +13,7 @@ import { SettingsView } from './components/settings/SettingsView';
 import { StartGameWizard } from './components/setup/StartGameWizard';
 import { PokerTableView } from './components/table/PokerTableView';
 import { ConfirmDialog, ToastContainer, ToastItem, ToastPayload, ToastType } from './components/ui/ConfirmDialog';
+import { CelestialBackdrop } from './components/ui/CelestialBackdrop';
 import { OfflineIndicator } from './components/ui/PWAInstallButton';
 import { useViewportOrientation } from './hooks/useViewportOrientation';
 import { MobileAppShell } from './components/mobile/MobileAppShell';
@@ -74,7 +75,7 @@ import {
   SessionClosureReason,
 } from './types/poker';
 import { formatChips, generateId } from './utils/format';
-import { soundEngine } from './utils/sound';
+import { soundEngine, SoundType } from './utils/sound';
 
 const INTERACTION_TOUCH_THROTTLE_MS = 15_000;
 const MAX_VISIBLE_TOASTS = 3;
@@ -94,7 +95,17 @@ export default function App() {
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [activeGame, setActiveGame] = useState<ActiveGame | null>(null);
   const [history, setHistory] = useState<CompletedGameSummary[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    try {
+      const cached = localStorage.getItem('chipora_theme');
+      if (cached === 'dark' || cached === 'light' || cached === 'celestial') {
+        return { ...DEFAULT_SETTINGS, theme: cached };
+      }
+    } catch {
+      // Ignore storage access issues
+    }
+    return DEFAULT_SETTINGS;
+  });
   const [selectedHistoryGameId, setSelectedHistoryGameId] = useState<string | null>(null);
   const [toastState, setToastState] = useState<ToastQueueState>({ visible: [], queued: [] });
 
@@ -134,6 +145,9 @@ export default function App() {
   const onlineSocketRef = useRef<OnlineRoomSocket | null>(null);
   const closingSessionIdsRef = useRef<Set<string>>(new Set());
   const recentToastKeysRef = useRef<Map<string, number>>(new Map());
+  const lastOnlineActionSoundRef = useRef<string | null>(null);
+  const prevOnlineCompletedHandsRef = useRef<number>(0);
+  const prevThemeRef = useRef<AppSettings['theme'] | null>(null);
 
   const notify = useCallback(
     (input: string | ToastPayload, fallbackType: ToastType = 'info') => {
@@ -217,16 +231,55 @@ export default function App() {
     });
   }, []);
 
-  // Sync theme and audio preference
+  // Sync theme, persistent first-paint cache, smooth transition, and audio preference
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    const themeChanged = prevThemeRef.current !== null && prevThemeRef.current !== settings.theme;
+    prevThemeRef.current = settings.theme;
+
+    let transitionTimer: number | undefined;
+    if (themeChanged && settings.animationsEnabled) {
+      root.classList.add('theme-transitioning');
+      transitionTimer = window.setTimeout(() => {
+        root.classList.remove('theme-transitioning');
+      }, 380);
     }
+
+    if (settings.theme === 'celestial') {
+      root.classList.add('dark', 'theme-celestial');
+    } else if (settings.theme === 'dark') {
+      root.classList.add('dark');
+      root.classList.remove('theme-celestial');
+    } else {
+      root.classList.remove('dark', 'theme-celestial');
+    }
+
+    try {
+      localStorage.setItem('chipora_theme', settings.theme);
+    } catch {
+      // Ignore storage write errors
+    }
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        settings.theme === 'celestial'
+          ? '#040509'
+          : settings.theme === 'dark'
+          ? '#0B0D0E'
+          : '#F3F0E8'
+      );
+    }
+
     soundEngine.setEnabled(settings.soundEnabled);
-  }, [settings.theme, settings.soundEnabled]);
+
+    return () => {
+      if (transitionTimer !== undefined) {
+        window.clearTimeout(transitionTimer);
+      }
+    };
+  }, [settings.theme, settings.soundEnabled, settings.animationsEnabled]);
 
   const executeCloseSession = useCallback(
     async (targetGame: ActiveGame, reason: SessionClosureReason) => {
@@ -331,6 +384,10 @@ export default function App() {
           onAuthOk: (room) => {
             setOnlineRoom(room);
             setOnlineInactivityWarning(null);
+            const actions = room.game?.handActions ?? [];
+            lastOnlineActionSoundRef.current =
+              actions.length > 0 ? actions[actions.length - 1].id : null;
+            prevOnlineCompletedHandsRef.current = room.game?.completedHands.length ?? 0;
             if (room.status === 'playing' || room.status === 'paused') {
               setActiveSection('online-table');
             } else if (room.status === 'lobby') {
@@ -350,9 +407,49 @@ export default function App() {
                 );
               }
             }
+            const nextCompletedCount = room.game?.completedHands.length ?? 0;
+            const wonHand = nextCompletedCount > prevOnlineCompletedHandsRef.current;
+            prevOnlineCompletedHandsRef.current = nextCompletedCount;
+
+            const actions = room.game?.handActions ?? [];
+            const latestAction = actions.length > 0 ? actions[actions.length - 1] : null;
+            const isNewAction =
+              Boolean(latestAction) && latestAction?.id !== lastOnlineActionSoundRef.current;
+            if (latestAction) {
+              lastOnlineActionSoundRef.current = latestAction.id;
+            }
+
+            if (wonHand) {
+              soundEngine.play('win');
+            } else if (isNewAction && latestAction) {
+              const actLower = latestAction.action.toLowerCase();
+              if (actLower.includes('all-in')) {
+                soundEngine.play('all-in');
+              } else if (actLower.includes('raise') || actLower === 'bet') {
+                soundEngine.play('raise');
+              } else if (actLower === 'check') {
+                soundEngine.play('check');
+              } else if (actLower === 'fold') {
+                soundEngine.play('fold');
+              } else if (flights && flights.length > 0) {
+                const totalFlightDenoms = flights.reduce(
+                  (sum, fl) => sum + (fl.denominationIds?.length ?? 1),
+                  0
+                );
+                soundEngine.play(totalFlightDenoms > 1 || flights.length > 1 ? 'chip-stack' : 'chip');
+              } else {
+                soundEngine.play('chip');
+              }
+            } else if (flights && flights.length > 0) {
+              const totalFlightDenoms = flights.reduce(
+                (sum, fl) => sum + (fl.denominationIds?.length ?? 1),
+                0
+              );
+              soundEngine.play(totalFlightDenoms > 1 || flights.length > 1 ? 'chip-stack' : 'chip');
+            }
+
             if (flights && flights.length > 0) {
               setIncomingFlights(flights);
-              soundEngine.play('chip');
             }
             if (
               (room.status === 'playing' || room.status === 'paused') &&
@@ -853,6 +950,12 @@ export default function App() {
     }
   };
 
+  const handleRemoveSavedOnline = async (roomId: string) => {
+    await removeOnlineCredential(roomId).catch(() => {});
+    setSavedOnlineCreds((prev) => prev.filter((c) => c.roomId !== roomId));
+    soundEngine.play('click');
+  };
+
   const handleSendOnlineAction = useCallback(async (payload: OnlineActionPayload) => {
     if (!onlineSocketRef.current) {
       throw new Error('Not connected to online table.');
@@ -970,7 +1073,7 @@ export default function App() {
 
   const handleUpdateActiveGame = (
     updated: ActiveGame,
-    sound?: 'chip' | 'check' | 'fold' | 'win' | 'click'
+    sound?: SoundType
   ) => {
     const now = Date.now();
     const withActivity = touchGameActivity(updated, now);
@@ -1145,37 +1248,51 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0B0D0E] text-[#F5F2EB] flex flex-col items-center justify-center gap-2.5 p-6">
-        <p className="font-display text-3xl font-bold tracking-[0.22em] text-[#D4AF37]">
-          CHIPORA
-        </p>
-        <p className="text-[11px] font-semibold tracking-[0.26em] uppercase text-[#E6C665]/85">
-          YOUR GAME. YOUR TABLE.
-        </p>
-        <p className="mt-2 text-xs text-[#B8B3A8]">Restoring your local table from IndexedDB...</p>
+      <div className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col items-center justify-center gap-2.5 p-6">
+        <CelestialBackdrop
+          enabled={settings.theme === 'celestial'}
+          animationsEnabled={settings.animationsEnabled}
+        />
+        <div className="relative z-10 flex flex-col items-center gap-2.5 text-center">
+          <p className="font-display text-3xl font-bold tracking-[0.22em] text-[var(--gold-accent)]">
+            CHIPORA
+          </p>
+          <p className="text-[11px] font-semibold tracking-[0.26em] uppercase text-[var(--gold-bright)]/85">
+            YOUR GAME. YOUR TABLE.
+          </p>
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            Restoring your local table from IndexedDB...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (loadError) {
     return (
-      <div className="min-h-screen bg-[#0B0D0E] text-[#F5F2EB] flex flex-col items-center justify-center gap-4 p-6 text-center">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-[0.2em] text-[#D4AF37]">
-            CHIPORA
-          </h1>
-          <p className="text-[10px] font-semibold tracking-[0.26em] uppercase text-[#E6C665]/80 mt-1">
-            YOUR GAME. YOUR TABLE.
-          </p>
+      <div className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <CelestialBackdrop
+          enabled={settings.theme === 'celestial'}
+          animationsEnabled={settings.animationsEnabled}
+        />
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-bold tracking-[0.2em] text-[var(--gold-accent)]">
+              CHIPORA
+            </h1>
+            <p className="text-[10px] font-semibold tracking-[0.26em] uppercase text-[var(--gold-bright)]/80 mt-1">
+              YOUR GAME. YOUR TABLE.
+            </p>
+          </div>
+          <p className="text-sm text-red-400 max-w-md">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="luxury-gold-btn rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
-        <p className="text-sm text-red-400 max-w-md">{loadError}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B0D0E]"
-        >
-          Retry
-        </button>
       </div>
     );
   }
@@ -1213,10 +1330,6 @@ export default function App() {
               onSelectHistoryGame={(id) => {
                 setSelectedHistoryGameId(id);
                 setActiveSection('history');
-              }}
-              onQuickJoinCode={(code) => {
-                setQuickJoinCode(code);
-                handleNavigate('online-lobby');
               }}
               onRequestEndSession={activeGame ? requestEndSession : undefined}
               autoClosedNotice={autoClosedNotice}
@@ -1258,6 +1371,7 @@ export default function App() {
             onJoinRoom={handleJoinOnlineRoom}
             onJoinByCode={handleJoinOnlineRoomByCode}
             onReconnectSaved={handleReconnectSavedOnline}
+            onRemoveSavedRoom={handleRemoveSavedOnline}
             onSendAction={handleSendOnlineAction}
             onLeaveLocalView={() => handleNavigate('dashboard')}
             onEndRoom={() => setEndOnlineRoomConfirmOpen(true)}
@@ -1517,6 +1631,10 @@ export default function App() {
 
   return (
     <ChipDragProvider appearance={settings.chipAppearance}>
+      <CelestialBackdrop
+        enabled={settings.theme === 'celestial'}
+        animationsEnabled={settings.animationsEnabled}
+      />
       {viewport.isMobile ? (
         <MobileAppShell
           activeSection={activeSection}

@@ -62,7 +62,7 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('table')}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Table</span>
@@ -71,7 +71,7 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
             <button
               type="button"
               onClick={() => setShowdownOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+              className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
             >
               <Award className="w-3.5 h-3.5" />
               <span>Award Pots</span>
@@ -82,19 +82,19 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
 
       {/* Summary Banner */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card celestial-prism-border rounded-xl p-5">
           <span className="text-xs text-[var(--text-muted)]">Total Active Pot</span>
           <p className="mt-1.5 font-mono-tabular text-2xl font-bold text-[var(--gold-accent)]">
             {formatChips(potResult.totalPot)}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card celestial-prism-border rounded-xl p-5">
           <span className="text-xs text-[var(--text-muted)]">Active Pots Created</span>
           <p className="mt-1.5 font-mono-tabular text-2xl font-bold text-[var(--text-primary)]">
             {potResult.pots.length}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card celestial-prism-border rounded-xl p-5">
           <span className="text-xs text-[var(--text-muted)]">Unmatched Excess Pending</span>
           <p className="mt-1.5 font-mono-tabular text-2xl font-bold text-emerald-500">
             {formatChips(
@@ -128,7 +128,7 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
             {potResult.pots.map((pot) => (
               <div
                 key={pot.id}
-                className="rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-surface)] p-5 space-y-4"
+                className="luxury-card celestial-prism-border rounded-xl border-[var(--gold-accent)]/30 p-5 space-y-4"
               >
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
                   <div>
@@ -208,7 +208,7 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-10 px-6 text-center space-y-2">
+          <div className="luxury-card rounded-xl py-10 px-6 text-center space-y-2">
             <Layers className="w-8 h-8 mx-auto text-[var(--text-muted)] opacity-60" />
             <p className="text-sm text-[var(--text-secondary)]">
               No chips have been wagered into Hand #{game.handNumber} yet.
@@ -218,7 +218,7 @@ export const PotManagerView: React.FC<PotManagerViewProps> = ({
       </section>
 
       {/* Player Contributions Ledger Table */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <section className="luxury-card celestial-prism-border rounded-xl p-5">
         <h2 className="font-display text-lg font-bold text-[var(--text-primary)] mb-3">
           Player Hand Contributions
         </h2>

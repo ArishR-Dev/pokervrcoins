@@ -38,16 +38,26 @@ import {
   INACTIVITY_WARNING_MS,
 } from '../src/engine/sessionEngine';
 import {
+  createStandardDeck,
+  evaluateBestHoldemHand,
+  resolveRecommendedPotWinners,
+  shuffleDeck,
+} from '../src/engine/cardEngine';
+import {
   ActiveGame,
   ChipDenomination,
   CompletedGameSummary,
   CURRENT_GAME_SCHEMA_VERSION,
   PlayerProfile,
+  PlayingCard,
   SessionClosureReason,
   ChipFlightBroadcast,
   OnlineAuditEvent,
+  OnlineCardMode,
+  OnlineCardTableView,
   OnlineChipCountInput,
   OnlineCreateRoomPayload,
+  OnlineEvaluatedHand,
   OnlineInvitePreview,
   OnlinePlayerCredentials,
   OnlinePlayerPresence,
@@ -69,6 +79,15 @@ const MAX_ACTION_CACHE = 400;
 interface ServerSeatAuth {
   playerId: string;
   tokenHash: string;
+}
+
+interface ServerCardHandState {
+  handNumber: number;
+  deck: PlayingCard[];
+  deckCursor: number;
+  holeCardsByPlayerId: Record<string, PlayingCard[]>;
+  boardCards: PlayingCard[];
+  revealedPlayerIds: string[];
 }
 
 export interface ServerOnlineRoom {
@@ -97,6 +116,7 @@ export interface ServerOnlineRoom {
   presences: OnlinePlayerPresence[];
   seatAuths: ServerSeatAuth[];
   game: ActiveGame | null;
+  serverCardState?: ServerCardHandState;
   events: OnlineAuditEvent[];
   seenActionIds: string[];
   joinAttempts?: Record<string, { playerId: string; credentials: OnlinePlayerCredentials }>;
@@ -289,6 +309,9 @@ export class OnlineRoomManager {
         r.revokedRoomCodeHashes = Array.isArray(r.revokedRoomCodeHashes)
           ? r.revokedRoomCodeHashes
           : [];
+        if (r.config) {
+          r.config.cardMode = r.config.cardMode === 'cards' ? 'cards' : 'coins-only';
+        }
         if (resetConnections) {
           r.presences = (r.presences ?? []).map((p) => ({
             ...p,
@@ -318,8 +341,197 @@ export class OnlineRoomManager {
     savePersistedOnlineState(this.exportState());
   }
 
+  private syncServerCardsForGameState(room: ServerOnlineRoom): void {
+    if ((room.config.cardMode ?? 'coins-only') !== 'cards' || !room.game) {
+      return;
+    }
+    const game = room.game;
+    if (game.phase === 'setup-hand') {
+      return;
+    }
+
+    // Deal fresh hole cards at the start of betting/play for this handNumber
+    if (!room.serverCardState || room.serverCardState.handNumber !== game.handNumber) {
+      const deck = shuffleDeck(createStandardDeck(), (max) => crypto.randomInt(0, max));
+      const sorted = [...game.players].sort((a, b) => a.seatIndex - b.seatIndex);
+      const afterDealer = sorted.filter((p) => p.seatIndex > game.dealerSeatIndex);
+      const upToDealer = sorted.filter((p) => p.seatIndex <= game.dealerSeatIndex);
+      const dealOrder = [...afterDealer, ...upToDealer].filter(
+        (p) => (p.status === 'active' || p.status === 'all-in') && !p.voluntarySitOut
+      );
+
+      const holeCardsByPlayerId: Record<string, PlayingCard[]> = {};
+      for (const p of dealOrder) {
+        holeCardsByPlayerId[p.profileId] = [];
+      }
+
+      let cursor = 0;
+      for (let round = 0; round < 2; round += 1) {
+        for (const p of dealOrder) {
+          if (cursor < deck.length) {
+            holeCardsByPlayerId[p.profileId].push(deck[cursor]);
+            cursor += 1;
+          }
+        }
+      }
+
+      room.serverCardState = {
+        handNumber: game.handNumber,
+        deck,
+        deckCursor: cursor,
+        holeCardsByPlayerId,
+        boardCards: [],
+        revealedPlayerIds: [],
+      };
+    }
+
+    const cardState = room.serverCardState;
+    const contenders = game.players.filter(
+      (p) =>
+        p.status !== 'folded' &&
+        p.status !== 'sitting-out' &&
+        (cardState.holeCardsByPlayerId[p.profileId]?.length ?? 0) === 2
+    );
+
+    let targetBoardCount = cardState.boardCards.length;
+    if (game.phase === 'showdown') {
+      if (contenders.length >= 2) {
+        // Complete board runout & reveal all non-folded contenders at Showdown / All-In runout
+        targetBoardCount = 5;
+        const revealedSet = new Set(cardState.revealedPlayerIds);
+        for (const c of contenders) {
+          revealedSet.add(c.profileId);
+        }
+        cardState.revealedPlayerIds = [...revealedSet];
+      }
+    } else if (game.phase === 'betting') {
+      const r = game.currentRoundIndex;
+      const desired = r >= 3 ? 5 : r === 2 ? 4 : r === 1 ? 3 : 0;
+      targetBoardCount = Math.max(targetBoardCount, desired);
+    }
+
+    while (cardState.boardCards.length < targetBoardCount) {
+      if (cardState.boardCards.length === 0 && targetBoardCount >= 3) {
+        cardState.deckCursor += 1; // Burn 1 before Flop
+        for (let i = 0; i < 3; i += 1) {
+          if (cardState.deckCursor < cardState.deck.length) {
+            cardState.boardCards.push(cardState.deck[cardState.deckCursor]);
+            cardState.deckCursor += 1;
+          }
+        }
+      } else if (cardState.boardCards.length === 3 && targetBoardCount >= 4) {
+        cardState.deckCursor += 1; // Burn 1 before Turn
+        if (cardState.deckCursor < cardState.deck.length) {
+          cardState.boardCards.push(cardState.deck[cardState.deckCursor]);
+          cardState.deckCursor += 1;
+        }
+      } else if (cardState.boardCards.length === 4 && targetBoardCount >= 5) {
+        cardState.deckCursor += 1; // Burn 1 before River
+        if (cardState.deckCursor < cardState.deck.length) {
+          cardState.boardCards.push(cardState.deck[cardState.deckCursor]);
+          cardState.deckCursor += 1;
+        }
+      } else {
+        break;
+      }
+    }
+  }
+
+  private buildPublicCardTableView(
+    room: ServerOnlineRoom,
+    viewerPlayerId?: string
+  ): OnlineCardTableView | undefined {
+    const mode: OnlineCardMode = room.config.cardMode === 'cards' ? 'cards' : 'coins-only';
+    if (mode !== 'cards') {
+      return undefined;
+    }
+
+    const game = room.game;
+    const cardState = room.serverCardState;
+    if (!game || !cardState || cardState.handNumber !== game.handNumber) {
+      return {
+        mode: 'cards',
+        handNumber: game?.handNumber ?? 0,
+        boardCards: [],
+        myHoleCards: [],
+        playerCardCounts: {},
+        revealedHoleCards: {},
+      };
+    }
+
+    const boardCards = cardState.boardCards.map((c) => ({ ...c }));
+    const myHoleCards =
+      viewerPlayerId && cardState.holeCardsByPlayerId[viewerPlayerId]
+        ? cardState.holeCardsByPlayerId[viewerPlayerId].map((c) => ({ ...c }))
+        : [];
+
+    const playerCardCounts: Record<string, number> = {};
+    for (const p of game.players) {
+      if (p.status === 'folded' || p.status === 'sitting-out') {
+        playerCardCounts[p.profileId] = 0;
+      } else {
+        playerCardCounts[p.profileId] = cardState.holeCardsByPlayerId[p.profileId]?.length ?? 0;
+      }
+    }
+
+    // Strict privacy: ONLY expose other players' hole cards when they are explicitly revealed (showdown/reveal-hand)
+    const revealedHoleCards: Record<string, PlayingCard[]> = {};
+    for (const pid of cardState.revealedPlayerIds) {
+      const hole = cardState.holeCardsByPlayerId[pid];
+      if (hole && hole.length > 0) {
+        revealedHoleCards[pid] = hole.map((c) => ({ ...c }));
+      }
+    }
+
+    const evaluatedHands: Record<string, OnlineEvaluatedHand> = {};
+    if (viewerPlayerId && myHoleCards.length === 2) {
+      const vp = game.players.find((p) => p.profileId === viewerPlayerId);
+      if (vp && vp.status !== 'folded' && vp.status !== 'sitting-out') {
+        const res = evaluateBestHoldemHand([...myHoleCards, ...boardCards]);
+        if (res) {
+          evaluatedHands[viewerPlayerId] = {
+            categoryRank: res.categoryRank,
+            categoryName: res.categoryName,
+            detail: res.detail,
+            bestFive: res.bestFive,
+          };
+        }
+      }
+    }
+
+    for (const [pid, hole] of Object.entries(revealedHoleCards)) {
+      const res = evaluateBestHoldemHand([...hole, ...boardCards]);
+      if (res) {
+        evaluatedHands[pid] = {
+          categoryRank: res.categoryRank,
+          categoryName: res.categoryName,
+          detail: res.detail,
+          bestFive: res.bestFive,
+        };
+      }
+    }
+
+    let recommendedPotWinners: Record<string, string[]> | undefined;
+    if (game.phase === 'showdown' && Object.keys(revealedHoleCards).length > 0) {
+      const pots = calculatePots(game.players, { isShowdown: true }).pots;
+      recommendedPotWinners = resolveRecommendedPotWinners(pots, revealedHoleCards, boardCards);
+    }
+
+    return {
+      mode: 'cards',
+      handNumber: cardState.handNumber,
+      boardCards,
+      myHoleCards,
+      playerCardCounts,
+      revealedHoleCards,
+      ...(Object.keys(evaluatedHands).length > 0 ? { evaluatedHands } : {}),
+      ...(recommendedPotWinners ? { recommendedPotWinners } : {}),
+    };
+  }
+
   public toPublicView(room: ServerOnlineRoom, viewerPlayerId?: string): OnlineRoomPublicView {
     const isHost = Boolean(viewerPlayerId && viewerPlayerId === room.hostPlayerId);
+    const cardTable = this.buildPublicCardTableView(room, viewerPlayerId);
     return {
       roomId: room.roomId,
       roomName: room.roomName,
@@ -327,7 +539,10 @@ export class OnlineRoomManager {
       hostPlayerId: room.hostPlayerId,
       hostName: room.hostName,
       maxPlayers: room.maxPlayers,
-      config: room.config,
+      config: {
+        ...room.config,
+        cardMode: room.config.cardMode === 'cards' ? 'cards' : 'coins-only',
+      },
       ...(isHost ? { inviteToken: room.inviteToken, roomCode: room.roomCode } : {}),
       inviteRevoked: room.inviteRevoked,
       roomCodeRevoked: room.roomCodeRevoked,
@@ -339,6 +554,7 @@ export class OnlineRoomManager {
       pausedReason: room.pausedReason,
       presences: room.presences.map((p) => ({ ...p })),
       game: room.game,
+      ...(cardTable ? { cardTable } : {}),
       events: room.events.slice(-80),
       closureReason: room.closureReason,
     };
@@ -410,8 +626,11 @@ export class OnlineRoomManager {
       cfg?.maxRaisesPerRound === null || cfg?.maxRaisesPerRound === undefined
         ? null
         : Math.max(1, Math.floor(Number(cfg.maxRaisesPerRound)));
+    const cardMode: OnlineCardMode = payload.cardMode === 'cards' ? 'cards' : 'coins-only';
     const rounds =
-      Array.isArray(cfg?.rounds) && cfg.rounds.length > 0
+      cardMode === 'cards'
+        ? ['Pre-Flop', 'Flop', 'Turn', 'River']
+        : Array.isArray(cfg?.rounds) && cfg.rounds.length > 0
         ? cfg.rounds.map((r) => sanitizeDisplayName(r, 32, 'Round name'))
         : ['Pre-Flop', 'Flop', 'Turn', 'River'];
 
@@ -457,6 +676,7 @@ export class OnlineRoomManager {
         startingStack,
         bankReserveMultiplier,
         denominations: cleanDenoms,
+        cardMode,
         bettingConfig: {
           format,
           smallBlind,
@@ -556,6 +776,7 @@ export class OnlineRoomManager {
       smallBlind: room.config.bettingConfig.smallBlind,
       bigBlind: room.config.bettingConfig.bigBlind,
       ante: room.config.bettingConfig.ante,
+      cardMode: room.config.cardMode === 'cards' ? 'cards' : 'coins-only',
       seatedNames: room.presences.map((p) => p.name),
       canJoin,
       joinBlockedReason,
@@ -648,6 +869,7 @@ export class OnlineRoomManager {
       smallBlind: room.config.bettingConfig.smallBlind,
       bigBlind: room.config.bettingConfig.bigBlind,
       ante: room.config.bettingConfig.ante,
+      cardMode: room.config.cardMode === 'cards' ? 'cards' : 'coins-only',
       seatedNames: [],
       canJoin: true,
     };
@@ -1055,6 +1277,28 @@ export class OnlineRoomManager {
         return { room };
       }
 
+      case 'host-set-card-mode': {
+        requireHost();
+        if (room.status !== 'lobby') {
+          throw new OnlineHttpError(409, 'Table mode can only be changed before the game starts.');
+        }
+        const nextMode: OnlineCardMode = payload.cardMode === 'cards' ? 'cards' : 'coins-only';
+        room.config.cardMode = nextMode;
+        if (nextMode === 'cards') {
+          room.config.bettingConfig.rounds = ['Pre-Flop', 'Flop', 'Turn', 'River'];
+        }
+        addAuditEvent(
+          room,
+          'card-mode-updated',
+          nextMode === 'cards'
+            ? `${actorPresence.name} switched table mode to With Cards (Texas Hold'em).`
+            : `${actorPresence.name} switched table mode to Only Virtual Coins.`,
+          { playerId, name: actorPresence.name }
+        );
+        recordIdempotentAndSave(true);
+        return { room };
+      }
+
       case 'host-regenerate-invite': {
         requireHost();
         const nextToken = generateInviteToken(6);
@@ -1331,6 +1575,7 @@ export class OnlineRoomManager {
         }
 
         room.game = updated;
+        this.syncServerCardsForGameState(room);
         recordIdempotentAndSave(true);
         return { room, flights };
       }
@@ -1340,6 +1585,7 @@ export class OnlineRoomManager {
         requireNotPaused();
         if (!room.game) throw new OnlineHttpError(409, 'Game has not started.');
         room.game = startBettingDirectly(room.game);
+        this.syncServerCardsForGameState(room);
         recordIdempotentAndSave(true);
         return { room };
       }
@@ -1440,6 +1686,7 @@ export class OnlineRoomManager {
         }
 
         room.game = updated;
+        this.syncServerCardsForGameState(room);
         recordIdempotentAndSave(true);
         return { room, flights };
       }
@@ -1482,6 +1729,7 @@ export class OnlineRoomManager {
         if (!room.game) throw new OnlineHttpError(409, 'Game has not started.');
         room.game = hostAdvanceRoundOrShowdown(room.game, Boolean(payload.forceShowdown));
         assertChipConservation(room.game);
+        this.syncServerCardsForGameState(room);
         recordIdempotentAndSave(true);
         return { room };
       }
@@ -1541,10 +1789,43 @@ export class OnlineRoomManager {
           );
         }
         room.game = prepareNextHand(room.game);
+        room.serverCardState = undefined;
         room.boardNote = '';
         assertChipConservation(room.game);
         recordIdempotentAndSave(true);
         return { room };
+      }
+
+      case 'reveal-hand': {
+        if ((room.config.cardMode ?? 'coins-only') !== 'cards') {
+          throw new OnlineHttpError(400, 'Card dealing is disabled in Only Virtual Coins mode.');
+        }
+        if (
+          !room.game ||
+          !room.serverCardState ||
+          room.serverCardState.handNumber !== room.game.handNumber
+        ) {
+          throw new OnlineHttpError(409, 'No dealt cards available for this hand.');
+        }
+        if (room.game.phase !== 'showdown' && room.game.phase !== 'hand-complete') {
+          throw new OnlineHttpError(409, 'Hands can only be shown once betting ends.');
+        }
+        const hole = room.serverCardState.holeCardsByPlayerId[playerId];
+        if (!hole || hole.length === 0) {
+          throw new OnlineHttpError(409, 'You were not dealt cards in this hand.');
+        }
+        if (!room.serverCardState.revealedPlayerIds.includes(playerId)) {
+          room.serverCardState.revealedPlayerIds.push(playerId);
+        }
+        recordIdempotentAndSave(true);
+        return {
+          room,
+          toast: {
+            level: 'info',
+            title: `${actorPresence.name} showed their hand`,
+            dedupeKey: `reveal:${roomId}:${room.game.handNumber}:${playerId}`,
+          },
+        };
       }
 
       case 'host-sit-out': {

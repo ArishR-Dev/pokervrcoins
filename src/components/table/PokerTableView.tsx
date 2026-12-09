@@ -52,6 +52,7 @@ import {
   TablePlayer,
 } from '../../types/poker';
 import { formatChips, generateId } from '../../utils/format';
+import { soundEngine, SoundType } from '../../utils/sound';
 import {
   computeDesktopOvalLayout,
   computeRingGridLayout,
@@ -73,7 +74,7 @@ interface PokerTableViewProps {
   settings: AppSettings;
   savedPlayers: PlayerProfile[];
   onAddPlayerInline: (name: string, color: string) => PlayerProfile;
-  onUpdateGame: (game: ActiveGame, sound?: 'chip' | 'check' | 'fold' | 'win' | 'click') => void;
+  onUpdateGame: (game: ActiveGame, sound?: SoundType) => void;
   onHandCompleted: (updatedGame: ActiveGame, handRecord: HandRecord) => void;
   onEndSession: () => void;
   onNavigate: (section: AppSection) => void;
@@ -370,7 +371,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
       if (!settings.animationsEnabled || amount <= 0) return;
       const visualChips =
         explicitChips && explicitChips.length > 0
-          ? explicitChips.slice(0, 4)
+          ? [...explicitChips].sort((a, b) => b.value - a.value).slice(0, 4).reverse()
           : inventoryToItems(
               decomposeAmountToInventory(amount, game.denominations),
               game.denominations
@@ -470,16 +471,22 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         return [...prev, ...pushed];
       });
       const flightChips: ChipDenomination[] = [];
-      for (const it of items) {
-        for (let i = 0; i < it.count && flightChips.length < 4; i++) {
+      const sortedItemsDesc = [...items].sort(
+        (a, b) => b.denomination.value - a.denomination.value
+      );
+      let stagedCount = 0;
+      for (const it of sortedItemsDesc) {
+        stagedCount += it.count;
+        if (flightChips.length < 4 && it.count > 0) {
           flightChips.push(it.denomination);
         }
       }
+      soundEngine.play(stagedCount > 1 ? 'chip-stack' : 'chip');
       launchAnchorFlight(
         `player-${activePlayer.profileId}`,
         'betting-area',
         incomingTotal,
-        flightChips
+        flightChips.reverse()
       );
     },
     [
@@ -538,12 +545,17 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
       }
       const map: Record<string, number> = {};
       const hist: string[] = [];
+      let totalCount = 0;
       for (const it of selected.items) {
         map[it.denomination.id] = it.count;
+        totalCount += it.count;
         for (let i = 0; i < it.count; i++) hist.push(it.denomination.id);
       }
       setStagedChips(map);
       setStagedHistory(hist);
+      if (totalCount > 0) {
+        soundEngine.play(totalCount > 1 ? 'chip-stack' : 'chip');
+      }
     },
     [activePlayer, activePlayerInv, game.denominations, onError]
   );
@@ -652,7 +664,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
             );
           }
           addChipsToStaging(drag.items);
-          onUpdateGame(game, 'chip');
+          onUpdateGame(game);
           return;
         }
 
@@ -681,8 +693,9 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           );
           const createdTx = updated.ledger[updated.ledger.length - 1];
           setLastUndoableTxId(createdTx?.id ?? null);
+          const dragChipCount = drag.items.reduce((s, i) => s + i.count, 0);
           launchAnchorFlight('bank', `player-${target.id}`, drag.totalAmount);
-          onUpdateGame(updated, 'chip');
+          onUpdateGame(updated, dragChipCount > 1 ? 'chip-stack' : 'chip');
           onNotify?.({
             type: 'success',
             title: 'Chips distributed successfully',
@@ -713,8 +726,9 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           );
           const createdTx = updated.ledger[updated.ledger.length - 1];
           setLastUndoableTxId(createdTx?.id ?? null);
+          const dragChipCount = drag.items.reduce((s, i) => s + i.count, 0);
           launchAnchorFlight(`player-${drag.sourceId}`, 'bank', drag.totalAmount);
-          onUpdateGame(updated, 'chip');
+          onUpdateGame(updated, dragChipCount > 1 ? 'chip-stack' : 'chip');
           return;
         }
 
@@ -733,12 +747,13 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           );
           const createdTx = updated.ledger[updated.ledger.length - 1];
           setLastUndoableTxId(createdTx?.id ?? null);
+          const dragChipCount = drag.items.reduce((s, i) => s + i.count, 0);
           launchAnchorFlight(
             `player-${drag.sourceId}`,
             `player-${target.id}`,
             drag.totalAmount
           );
-          onUpdateGame(updated, 'chip');
+          onUpdateGame(updated, dragChipCount > 1 ? 'chip-stack' : 'chip');
         }
       } catch (err) {
         onError(err instanceof Error ? err.message : 'Invalid chip drop.');
@@ -889,12 +904,20 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
       setStagedChips({});
       setStagedHistory([]);
 
-      const sound =
-        action === 'check'
-          ? 'check'
-          : action === 'fold'
-          ? 'fold'
-          : 'chip';
+      const isAllIn = action === 'all-in' || afterPlayer?.status === 'all-in';
+      const stagedCount =
+        options?.explicitItems?.reduce((sum, item) => sum + item.count, 0) ?? 0;
+      const sound: SoundType = isAllIn
+        ? 'all-in'
+        : action === 'bet' || action === 'raise'
+        ? 'raise'
+        : action === 'check'
+        ? 'check'
+        : action === 'fold'
+        ? 'fold'
+        : stagedCount > 1
+        ? 'chip-stack'
+        : 'chip';
       onUpdateGame(updated, sound);
     } catch (err) {
       actionInFlightRef.current = false;
@@ -1014,7 +1037,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           ultraCompact ? 'space-y-1.5' : compact ? 'space-y-2' : 'space-y-3'
         }`}
       >
-        <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E6C665] max-w-full truncate">
+        <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--gold-bright)] max-w-full truncate">
           {game.phase === 'setup-hand'
             ? `Hand #${game.handNumber} · Ready`
             : game.phase === 'showdown'
@@ -1046,8 +1069,8 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                     : 'px-3.5 py-2.5 rounded-2xl shadow-xl'
                 } ${
                   idx === 0
-                    ? 'bg-black/45 border-[#D4AF37]/50'
-                    : 'bg-black/35 border-[#D4AF37]/30'
+                    ? 'bg-black/45 border-[var(--gold-accent)]/50'
+                    : 'bg-black/35 border-[var(--gold-accent)]/30'
                 }`}
               >
                 <ChipStack
@@ -1063,14 +1086,14 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                   compact={compact || ultraCompact}
                 />
                 <div className="text-left">
-                  <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-[#B8B3A8]">
+                  <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-300">
                     {pot.name}
                   </span>
-                  <span className={`font-mono-tabular font-bold text-[#E6C665] ${compact ? 'text-sm' : 'text-base'}`}>
+                  <span className={`font-mono-tabular font-bold text-[var(--gold-bright)] ${compact ? 'text-sm' : 'text-base'}`}>
                     {formatChips(pot.amount)}
                   </span>
                   {!compact && pot.chipInventory && (
-                    <span className="block font-mono-tabular text-[9px] text-[#B8B3A8]">
+                    <span className="block font-mono-tabular text-[9px] text-slate-300">
                       {inventoryToItems(pot.chipInventory, game.denominations)
                         .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
                         .join(' · ')}
@@ -1081,9 +1104,9 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
             ))
           ) : (
             <div className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-1.5">
-              <span className="text-xs text-[#B8B3A8]">
+              <span className="text-xs text-slate-300">
                 Pot:{' '}
-                <strong className="font-mono-tabular text-sm text-[#E6C665]">
+                <strong className="font-mono-tabular text-sm text-[var(--gold-bright)]">
                   {formatChips(totalPot)}
                 </strong>
               </span>
@@ -1108,16 +1131,16 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                   : 'border-red-400 bg-red-950/50'
                 : activeDrag?.sourceKind === 'player' &&
                   activeDrag.sourceId === activePlayer.profileId
-                ? 'border-[#E6C665] bg-black/45 ring-2 ring-[#D4AF37]/30'
-                : 'border-[#D4AF37]/45 bg-black/35'
+                ? 'border-[var(--gold-bright)] bg-black/45 ring-2 ring-[var(--gold-accent)]/30'
+                : 'border-[var(--gold-accent)]/45 bg-black/35'
             }`}
           >
             <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-[11px] mb-1">
-              <span className="font-semibold uppercase tracking-wider text-[#E6C665] truncate">
+              <span className="font-semibold uppercase tracking-wider text-[var(--gold-bright)] truncate">
                 {ultraCompact ? `Bet · ${activePlayer.name}` : `Betting Area · ${activePlayer.name}`}
               </span>
               <span className="font-mono-tabular text-[#F5F2EB] shrink-0">
-                <strong className="text-[#E6C665]">{formatChips(stagedTotal)}</strong>
+                <strong className="text-[var(--gold-bright)]">{formatChips(stagedTotal)}</strong>
               </span>
             </div>
 
@@ -1190,7 +1213,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                       onClick={() =>
                         handleManualForcedPost(smallBlindPlayer.profileId, 'small-blind')
                       }
-                      className="rounded-lg border border-[#D4AF37]/45 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-[#E6C665] hover:bg-[#D4AF37]/15 cursor-pointer"
+                      className="rounded-lg border border-[var(--gold-accent)]/45 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-[var(--gold-bright)] hover:bg-[var(--gold-accent)]/15 cursor-pointer"
                     >
                       +SB ({smallBlindPlayer.name})
                     </button>
@@ -1204,7 +1227,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                       onClick={() =>
                         handleManualForcedPost(bigBlindPlayer.profileId, 'big-blind')
                       }
-                      className="rounded-lg border border-[#D4AF37]/45 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-[#E6C665] hover:bg-[#D4AF37]/15 cursor-pointer"
+                      className="rounded-lg border border-[var(--gold-accent)]/45 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-[var(--gold-bright)] hover:bg-[var(--gold-accent)]/15 cursor-pointer"
                     >
                       +BB ({bigBlindPlayer.name})
                     </button>
@@ -1212,14 +1235,14 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 <button
                   type="button"
                   onClick={handleStartWithoutForced}
-                  className="rounded-lg border border-white/20 bg-black/40 px-3 py-1.5 text-xs font-medium text-[#E2DFD7] hover:border-[#D4AF37] cursor-pointer"
+                  className="rounded-lg border border-white/20 bg-black/40 px-3 py-1.5 text-xs font-medium text-[#E2DFD7] hover:border-[var(--gold-accent)] cursor-pointer"
                 >
                   Start Without Blinds
                 </button>
                 <button
                   type="button"
                   onClick={handlePostBlindsAndStart}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3.5 py-1.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                  className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Post Blinds &amp; Start</span>
@@ -1232,7 +1255,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateGame(hostAdvanceRoundOrShowdown(game, false), 'click')}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-[#E2DFD7] hover:border-[#D4AF37] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-[#E2DFD7] hover:border-[var(--gold-accent)] cursor-pointer"
                 >
                   <SkipForward className="w-3 h-3" />
                   <span>Next Round</span>
@@ -1240,7 +1263,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateGame(hostAdvanceRoundOrShowdown(game, true), 'click')}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#D4AF37]/40 bg-black/35 px-2.5 py-1 text-[11px] text-[#E6C665] hover:bg-[#D4AF37]/15 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--gold-accent)]/40 bg-black/35 px-2.5 py-1 text-[11px] text-[var(--gold-bright)] hover:bg-[var(--gold-accent)]/15 cursor-pointer"
                 >
                   <Award className="w-3 h-3" />
                   <span>Showdown</span>
@@ -1252,7 +1275,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowdownOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 <Award className="w-4 h-4" />
                 <span>Select Winner &amp; Award Pot</span>
@@ -1263,7 +1286,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
               <button
                 type="button"
                 onClick={handleDealNextHand}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 <Play className="w-4 h-4" />
                 <span>Start Hand #{game.handNumber + 1}</span>
@@ -1297,7 +1320,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
   const renderSharedHostControlsBar = () => (
     <section
       data-shared-table-element="host-controls"
-      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4 shadow-lg"
+      className="luxury-card celestial-prism-border rounded-2xl p-3 sm:p-4 shadow-lg"
     >
       {game.phase === 'setup-hand' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1320,7 +1343,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
             <button
               type="button"
               onClick={handlePostBlindsAndStart}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+              className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>Post Blinds &amp; Start Betting</span>
@@ -1355,7 +1378,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
             <button
               type="button"
               onClick={() => onUpdateGame(hostAdvanceRoundOrShowdown(game, true), 'click')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/40 px-3 py-1.5 text-xs font-medium text-[var(--gold-accent)] hover:bg-[#D4AF37]/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold-accent)]/40 px-3 py-1.5 text-xs font-medium text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/10 cursor-pointer"
             >
               <Award className="w-3.5 h-3.5" />
               <span>Go to Showdown</span>
@@ -1377,7 +1400,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           <button
             type="button"
             onClick={() => setShowdownOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs sm:text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+            className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer"
           >
             <Award className="w-4 h-4" />
             <span>Select Winners &amp; Award Pots</span>
@@ -1400,7 +1423,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           <button
             type="button"
             onClick={handleDealNextHand}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs sm:text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+            className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer"
           >
             <Play className="w-4 h-4" />
             <span>Start Next Hand (#{game.handNumber + 1})</span>
@@ -1649,7 +1672,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 />
               ))}
             </div>
-            <span className="font-mono-tabular text-[11px] font-bold text-[#E6C665] bg-black/80 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded shadow">
+            <span className="font-mono-tabular text-[11px] font-bold text-[var(--gold-bright)] bg-black/80 border border-[var(--gold-accent)]/40 px-1.5 py-0.5 rounded shadow">
               {flight.label ? `${flight.label} ` : ''}
               {formatChips(flight.amount)}
             </span>
@@ -1752,11 +1775,11 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                   ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                   : 'border-red-400 bg-red-500/20 text-red-200'
                 : activeDrag?.sourceKind === 'player'
-                ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[var(--text-primary)]'
+                ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/15 text-[var(--text-primary)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
             }`}
           >
-            <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Coins className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden sm:inline">Bank:</span>
             <strong className="font-mono-tabular text-[var(--text-primary)]">
               {formatChips(game.bankBalance)}
@@ -1800,39 +1823,39 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           <button
             type="button"
             onClick={() => setMakeChangeOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
             title="Make Change with Chip Bank"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden sm:inline">Change</span>
           </button>
 
           <button
             type="button"
             onClick={() => setManageSeatsOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
             title="Manage Seats, Sit Out & Rebuys"
           >
-            <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Users className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden sm:inline">Seats ({game.players.length}/8)</span>
           </button>
 
           <button
             type="button"
             onClick={() => onNavigate('pots')}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
             title="Pot Manager"
           >
-            <Layers className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Layers className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden md:inline">Pots</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('bank')}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
             title="Chip Bank"
           >
-            <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Coins className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden md:inline">Bank</span>
           </button>
           <button
@@ -1856,7 +1879,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           <button
             type="button"
             onClick={() => setManageSeatsOpen(true)}
-            className="rounded-md bg-[#D4AF37] px-2.5 py-1 text-[11px] font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+            className="luxury-gold-btn rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
           >
             Rebuy / Manage Seats
           </button>
@@ -1877,7 +1900,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           ))}
 
           <div className="shrink-0 rounded-2xl mahogany-rail p-1.5 shadow-xl">
-            <div className="rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-3 py-2.5">
+            <div className="rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-3 py-2.5">
               {renderCenterPotAndBettingArea({ compact: true, embedHostControls: true })}
             </div>
           </div>
@@ -1907,7 +1930,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           )}
 
           <div className="rounded-2xl mahogany-rail p-1.5 sm:p-2 shadow-xl flex flex-col min-w-0">
-            <div className="flex-1 rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-2.5 py-2.5 flex flex-col items-center justify-center min-w-0">
+            <div className="flex-1 rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-2.5 py-2.5 flex flex-col items-center justify-center min-w-0">
               {renderCenterPotAndBettingArea({
                 compact: viewport.isCompactHeight || viewport.width < 900,
                 embedHostControls: true,
@@ -1931,8 +1954,8 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         <>
           <div className="relative w-full max-w-6xl mx-auto h-[660px] rounded-3xl">
             <div className="absolute inset-x-[172px] inset-y-[110px] rounded-[220px] mahogany-rail p-4">
-              <div className="w-full h-full rounded-[200px] poker-felt-surface border-2 border-[#D4AF37]/35 flex flex-col items-center justify-center px-6 py-4 relative">
-                <div className="pointer-events-none absolute inset-4 rounded-[185px] border border-[#D4AF37]/20" />
+              <div className="w-full h-full rounded-[200px] poker-felt-surface border-2 border-[var(--gold-accent)]/35 flex flex-col items-center justify-center px-6 py-4 relative">
+                <div className="pointer-events-none absolute inset-4 rounded-[185px] border border-[var(--gold-accent)]/20" />
                 <div className="max-w-[440px] w-full">
                   {renderCenterPotAndBettingArea({ compact: false, embedHostControls: false })}
                 </div>
@@ -2036,7 +2059,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                   )}
 
                   <div className="rounded-2xl mahogany-rail p-1.5 shadow-xl flex flex-col min-w-0">
-                    <div className="flex-1 rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-2 py-2.5 flex flex-col items-center justify-center min-w-0 overflow-hidden">
+                    <div className="flex-1 rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-2 py-2.5 flex flex-col items-center justify-center min-w-0 overflow-hidden">
                       {renderCenterPotAndBettingArea({
                         compact: true,
                         ultraCompact: true,
@@ -2068,7 +2091,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 </div>
               ) : (
                 <div className="rounded-2xl mahogany-rail p-2 shadow-xl">
-                  <div className="rounded-xl poker-felt-surface border border-[#D4AF37]/35 p-3">
+                  <div className="rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 p-3">
                     {renderCenterPotAndBettingArea({ compact: true, embedHostControls: false })}
                   </div>
                 </div>
@@ -2152,7 +2175,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                 )}
 
                 <div className="flex-1 rounded-2xl mahogany-rail p-1.5 shadow-xl flex flex-col min-w-0">
-                  <div className="flex-1 rounded-xl poker-felt-surface border border-[#D4AF37]/35 p-2.5 flex flex-col items-center justify-center min-w-0">
+                  <div className="flex-1 rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 p-2.5 flex flex-col items-center justify-center min-w-0">
                     {renderCenterPotAndBettingArea({ compact: true, embedHostControls: false })}
                   </div>
                 </div>
@@ -2236,7 +2259,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
                   />
                 ))}
               </div>
-              <span className="font-mono-tabular text-[11px] font-bold text-[#E6C665] bg-black/80 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded shadow">
+              <span className="font-mono-tabular text-[11px] font-bold text-[var(--gold-bright)] bg-black/80 border border-[var(--gold-accent)]/40 px-1.5 py-0.5 rounded shadow">
                 {flight.label ? `${flight.label} ` : ''}
                 {formatChips(flight.amount)}
               </span>

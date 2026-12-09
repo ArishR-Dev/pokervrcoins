@@ -13,7 +13,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3 py-2 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-2 rounded-lg border border-[var(--gold-accent)]/40 bg-[var(--gold-accent)]/15 px-3 py-2 text-xs font-semibold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         title="Install CHIPORA for offline tabletop use"
       >
         <Download className="w-3.5 h-3.5" />
@@ -36,7 +36,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-sm rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl">
+            <div className="w-full max-w-sm rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
                   Install CHIPORA on iOS
@@ -57,7 +57,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-lg bg-[#D4AF37] py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer"
+                className="luxury-gold-btn mt-5 w-full rounded-lg py-2.5 text-sm font-semibold transition-colors cursor-pointer"
               >
                 Got It
               </button>
@@ -78,9 +78,9 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#121619] px-3.5 py-2 text-xs font-medium text-[#F5F2EB] shadow-xl"
+      className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-[var(--gold-accent)]/40 bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] shadow-xl"
     >
-      <WifiOff className="w-3.5 h-3.5 text-[#D4AF37]" />
+      <WifiOff className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
       <span>Offline Mode · Saved locally in IndexedDB</span>
     </div>
   );

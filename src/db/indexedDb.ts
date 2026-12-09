@@ -145,9 +145,16 @@ export async function loadAllVaultData(): Promise<LoadedVaultState> {
         (a, b) => b.endedAt - a.endedAt
       );
       const savedSettings = settingsReq.result as Partial<AppSettings> | undefined;
+      const validTheme =
+        savedSettings?.theme === 'light' ||
+        savedSettings?.theme === 'dark' ||
+        savedSettings?.theme === 'celestial'
+          ? savedSettings.theme
+          : DEFAULT_SETTINGS.theme;
       const settings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...savedSettings,
+        theme: validTheme,
         defaultBettingConfig: {
           ...DEFAULT_SETTINGS.defaultBettingConfig,
           ...(savedSettings?.defaultBettingConfig || {}),
@@ -261,6 +268,13 @@ export function validateBackupPayload(raw: unknown): PokerVaultBackup {
       throw new Error('Backup rejected: negative player balances are not permitted.');
     }
   }
+  const rawSettings = obj.settings as Partial<AppSettings>;
+  const importedTheme =
+    rawSettings?.theme === 'light' ||
+    rawSettings?.theme === 'dark' ||
+    rawSettings?.theme === 'celestial'
+      ? rawSettings.theme
+      : DEFAULT_SETTINGS.theme;
   return {
     version: CURRENT_GAME_SCHEMA_VERSION,
     exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : Date.now(),
@@ -269,7 +283,8 @@ export function validateBackupPayload(raw: unknown): PokerVaultBackup {
     history: obj.history as CompletedGameSummary[],
     settings: {
       ...DEFAULT_SETTINGS,
-      ...(obj.settings as Partial<AppSettings>),
+      ...rawSettings,
+      theme: importedTheme,
     },
   };
 }

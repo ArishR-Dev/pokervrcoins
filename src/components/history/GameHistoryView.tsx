@@ -60,7 +60,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
             onClick={() => setModeFilter('all')}
             className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
               modeFilter === 'all'
-                ? 'bg-[#D4AF37] text-[#0B0D0E] font-semibold'
+                ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -71,7 +71,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
             onClick={() => setModeFilter('local')}
             className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
               modeFilter === 'local'
-                ? 'bg-[#D4AF37] text-[#0B0D0E] font-semibold'
+                ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -82,7 +82,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
             onClick={() => setModeFilter('online')}
             className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
               modeFilter === 'online'
-                ? 'bg-[#D4AF37] text-[#0B0D0E] font-semibold'
+                ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -100,7 +100,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
                 key={game.id}
                 type="button"
                 onClick={() => onSelectGame(game.id)}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-left hover:border-[#D4AF37]/50 transition-colors cursor-pointer space-y-3"
+                className="luxury-card celestial-prism-border rounded-xl p-5 text-left hover:border-[var(--gold-accent)]/50 transition-colors cursor-pointer space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -167,7 +167,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
           })}
         </div>
       ) : (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-14 px-6 text-center space-y-2">
+        <div className="luxury-card rounded-xl py-14 px-6 text-center space-y-2">
           <History className="w-8 h-8 mx-auto text-[var(--text-muted)] opacity-60" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             {modeFilter === 'online'
@@ -186,7 +186,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
       {/* Session Detail Modal */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border border-[#D4AF37]/35 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
+          <div className="luxury-card celestial-prism-border w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border-[var(--gold-accent)]/35 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
             <div className="flex items-start justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] gap-4">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -280,7 +280,7 @@ export const GameHistoryView: React.FC<GameHistoryViewProps> = ({
                               <td className="py-2.5 pr-3">
                                 <span className="inline-flex items-center gap-2 font-medium text-[var(--text-primary)]">
                                   {selected.topWinnerIds.includes(p.profileId) && (
-                                    <Trophy className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                    <Trophy className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                                   )}
                                   {p.name}
                                 </span>

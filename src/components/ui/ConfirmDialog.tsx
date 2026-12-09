@@ -33,7 +33,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-md rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl celestial-prism-border"
       >
         <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">{title}</h3>
         {warningBanner && (
@@ -57,7 +57,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer ${
               destructive
                 ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-[#D4AF37] text-[#0B0D0E] hover:bg-[#E6C665]'
+                : 'luxury-gold-btn'
             }`}
           >
             {confirmLabel}

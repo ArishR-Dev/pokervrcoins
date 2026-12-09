@@ -25,14 +25,16 @@ import {
 } from '../../engine/chipInventory';
 import { ActiveGame, AppSection, AppSettings } from '../../types/poker';
 import { formatChips, formatDateTime } from '../../utils/format';
+import { SoundType } from '../../utils/sound';
 import { ActiveChipDrag, DropTargetInfo, useChipDrag } from '../chips/ChipDragProvider';
 import { ToastPayload, ToastType } from '../ui/ConfirmDialog';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
+import { SelectDropdown } from '../ui/SelectDropdown';
 
 interface ChipBankViewProps {
   game: ActiveGame;
   settings: AppSettings;
-  onUpdateGame: (game: ActiveGame, sound?: 'chip' | 'click') => void;
+  onUpdateGame: (game: ActiveGame, sound?: SoundType) => void;
   onNavigate: (section: AppSection) => void;
   onNotify: (input: string | ToastPayload, type?: ToastType) => void;
 }
@@ -183,7 +185,8 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           );
           setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
           setBankBundle({});
-          onUpdateGame(updated, 'chip');
+          const bankDragCount = drag.items.reduce((s, i) => s + i.count, 0);
+          onUpdateGame(updated, bankDragCount > 1 ? 'chip-stack' : 'chip');
           onNotify({
             type: 'success',
             title: 'Chips distributed successfully',
@@ -202,7 +205,8 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
             drag.items
           );
           setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
-          onUpdateGame(updated, 'chip');
+          const pDragCount = drag.items.reduce((s, i) => s + i.count, 0);
+          onUpdateGame(updated, pDragCount > 1 ? 'chip-stack' : 'chip');
           onNotify({
             type: 'success',
             title: 'Chips distributed successfully',
@@ -223,7 +227,8 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
             drag.items
           );
           setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
-          onUpdateGame(updated, 'chip');
+          const bReturnCount = drag.items.reduce((s, i) => s + i.count, 0);
+          onUpdateGame(updated, bReturnCount > 1 ? 'chip-stack' : 'chip');
           onNotify({
             type: 'info',
             title: 'Chips returned to Bank',
@@ -258,7 +263,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           title: 'Chips distributed successfully',
           description: `Exchanged ${formatChips(changeGiveTotal)} chips for change with Bank.`,
         });
-        onUpdateGame(updated, 'chip');
+        onUpdateGame(updated, 'chip-stack');
         return;
       } else if (mode === 'distribute') {
         updated = distributeChipsFromBank(game, selectedPlayerId, amount, mintIfShort, note);
@@ -294,7 +299,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
       }
       setLastUndoTxId(updated.ledger[updated.ledger.length - 1]?.id ?? null);
       setNote('');
-      onUpdateGame(updated, 'chip');
+      onUpdateGame(updated, 'chip-stack');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Bank operation failed.';
       const lower = msg.toLowerCase();
@@ -397,7 +402,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('table')}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Table</span>
@@ -412,14 +417,14 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           data-chip-drop-kind="bank"
           data-chip-drop-id="BANK"
           data-chip-drop-label="Chip Bank"
-          className={`rounded-xl border p-5 transition-all ${
+          className={`luxury-card celestial-prism-border rounded-xl border p-5 transition-all ${
             isBankDropTargeted
               ? isHoveredValid
                 ? 'border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400/50 scale-[1.02]'
                 : 'border-red-400 bg-red-500/15'
               : activeDrag?.sourceKind === 'player'
-              ? 'border-[#D4AF37] bg-[#D4AF37]/12 ring-2 ring-[#D4AF37]/30'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+              ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12 ring-2 ring-[var(--gold-accent)]/30'
+              : 'border-[var(--border-subtle)]'
           }`}
         >
           <span className="text-xs text-[var(--text-muted)]">
@@ -430,19 +435,19 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
             {formatChips(reconciliation.bankBalance)}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card celestial-prism-border rounded-xl p-5">
           <span className="text-xs text-[var(--text-muted)]">Total Player Balances</span>
           <p className="mt-1.5 font-mono-tabular text-2xl font-bold text-[var(--text-primary)]">
             {formatChips(reconciliation.totalPlayerBalances)}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card celestial-prism-border rounded-xl p-5">
           <span className="text-xs text-[var(--text-muted)]">In Active Pot</span>
           <p className="mt-1.5 font-mono-tabular text-2xl font-bold text-[var(--text-primary)]">
             {formatChips(reconciliation.totalPotChips)}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card celestial-prism-border rounded-xl p-5">
           <span className="text-xs text-[var(--text-muted)]">Supply Reconciliation</span>
           <div className="mt-1.5 flex items-center gap-2">
             <ShieldCheck
@@ -462,7 +467,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
       {/* Drag-and-Drop Vault Tray + Player Drop Cards */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 space-y-5">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+          <div className="luxury-card celestial-prism-border rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                 Bank Chip Tray (Drag to Any Player)
@@ -478,7 +483,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                     }}
                     className={`px-2 py-1 rounded font-mono-tabular cursor-pointer ${
                       !bundleMode && dragMultiplier === mult
-                        ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+                        ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
@@ -490,7 +495,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                   onClick={() => setBundleMode((b) => !b)}
                   className={`px-2.5 py-1 rounded font-medium cursor-pointer ${
                     bundleMode
-                      ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+                      ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
                       : 'text-[var(--text-secondary)]'
                   }`}
                 >
@@ -572,7 +577,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
             </div>
 
             {bundleMode && (
-              <div className="rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-xl border border-[var(--gold-accent)]/40 bg-[var(--gold-accent)]/10 p-3 flex flex-wrap items-center justify-between gap-3">
                 {bundleItems.length > 0 ? (
                   <div
                     onPointerDown={(e) =>
@@ -584,7 +589,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                         totalAmount: bundleTotal,
                       })
                     }
-                    className="touch-none cursor-grab active:cursor-grabbing flex items-center gap-2.5 rounded-lg bg-black/40 border border-[#D4AF37] px-3 py-1.5"
+                    className="touch-none cursor-grab active:cursor-grabbing flex items-center gap-2.5 rounded-lg bg-black/40 border border-[var(--gold-accent)] px-3 py-1.5"
                   >
                     <div className="flex -space-x-3">
                       {bundleItems.slice(0, 4).map((b) => (
@@ -600,10 +605,10 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                       ))}
                     </div>
                     <div className="text-xs">
-                      <span className="font-mono-tabular font-bold text-[#E6C665]">
+                      <span className="font-mono-tabular font-bold text-[var(--gold-bright)]">
                         Drag {formatChips(bundleTotal)} Bundle
                       </span>
-                      <span className="block text-[10px] text-[#B8B3A8]">
+                      <span className="block text-[10px] text-[var(--text-secondary)]">
                         {bundleItems
                           .map((i) => `${i.count}×${formatChips(i.denomination.value)}`)
                           .join(' + ')}
@@ -650,7 +655,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
           </div>
 
           {/* Player Balances & Touch-Ready Drop Targets */}
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
+          <div className="luxury-card celestial-prism-border rounded-xl p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                 Player Chip Stacks (Drag Between Players or to Bank)
@@ -686,7 +691,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                           ? 'border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400/50 scale-[1.02]'
                           : 'border-red-400 bg-red-500/15'
                         : canAcceptDrop
-                        ? 'border-[#D4AF37]/70 bg-[#D4AF37]/10'
+                        ? 'border-[var(--gold-accent)]/70 bg-[var(--gold-accent)]/10'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
                     }`}
                   >
@@ -785,7 +790,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
         <div className="lg:col-span-5">
           <form
             onSubmit={handleExecute}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
+            className="luxury-card celestial-prism-border rounded-xl p-5 space-y-4"
           >
             <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
               Chip Movement Console
@@ -807,7 +812,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                   onClick={() => setMode(tab.id)}
                   className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
                     mode === tab.id
-                      ? 'bg-[#D4AF37] text-[#0B0D0E]'
+                      ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -824,20 +829,25 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                   ? 'From Player'
                   : 'Player'}
               </label>
-              <select
+              <SelectDropdown
+                ariaLabel={
+                  mode === 'distribute'
+                    ? 'Recipient Player'
+                    : mode === 'transfer'
+                    ? 'From Player'
+                    : 'Player'
+                }
                 value={selectedPlayerId}
-                onChange={(e) => {
-                  setSelectedPlayerId(e.target.value);
+                onChange={(val) => {
+                  setSelectedPlayerId(val);
                   setChangeGiveMap({});
                 }}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
-              >
-                {game.players.map((p) => (
-                  <option key={p.profileId} value={p.profileId}>
-                    {p.name} ({formatChips(p.balance)} chips)
-                  </option>
-                ))}
-              </select>
+                options={game.players.map((p) => ({
+                  value: p.profileId,
+                  label: `${p.name} (${formatChips(p.balance)} chips)`,
+                }))}
+                triggerClassName="rounded-lg"
+              />
             </div>
 
             {mode === 'change' && selectedPlayer ? (
@@ -847,7 +857,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                     <span className="font-medium text-[var(--text-secondary)]">
                       {selectedPlayer.name} Gives to Bank
                     </span>
-                    <span className="font-mono-tabular font-bold text-[#E6C665]">
+                    <span className="font-mono-tabular font-bold text-[var(--gold-bright)]">
                       {formatChips(changeGiveTotal)}
                     </span>
                   </div>
@@ -959,7 +969,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                 <button
                   type="submit"
                   disabled={changeGiveTotal <= 0 || changeGiveTotal !== changeReceiveTotal}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="luxury-gold-btn w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
                   <span>Exchange Equal Value Change</span>
@@ -972,17 +982,16 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                     <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                       To Player
                     </label>
-                    <select
+                    <SelectDropdown
+                      ariaLabel="To Player"
                       value={toPlayerId}
-                      onChange={(e) => setToPlayerId(e.target.value)}
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
-                    >
-                      {game.players.map((p) => (
-                        <option key={p.profileId} value={p.profileId}>
-                          {p.name} ({formatChips(p.balance)} chips)
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setToPlayerId}
+                      options={game.players.map((p) => ({
+                        value: p.profileId,
+                        label: `${p.name} (${formatChips(p.balance)} chips)`,
+                      }))}
+                      triggerClassName="rounded-lg"
+                    />
                   </div>
                 )}
 
@@ -1003,7 +1012,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                         key={preset}
                         type="button"
                         onClick={() => setAmount(preset)}
-                        className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono-tabular text-xs text-[var(--text-secondary)] hover:border-[#D4AF37] cursor-pointer"
+                        className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono-tabular text-xs text-[var(--text-secondary)] hover:border-[var(--gold-accent)] cursor-pointer"
                       >
                         {formatChips(preset)}
                       </button>
@@ -1015,7 +1024,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                           const pl = game.players.find((x) => x.profileId === selectedPlayerId);
                           if (pl) setAmount(pl.balance);
                         }}
-                        className="rounded border border-[#D4AF37]/40 px-2.5 py-1 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
+                        className="rounded border border-[var(--gold-accent)]/40 px-2.5 py-1 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
                       >
                         Full Stack
                       </button>
@@ -1029,7 +1038,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                       type="checkbox"
                       checked={mintIfShort}
                       onChange={(e) => setMintIfShort(e.target.checked)}
-                      className="w-4 h-4 accent-[#D4AF37]"
+                      className="w-4 h-4 accent-[var(--gold-accent)]"
                     />
                     <span>Expand Vault total supply automatically if Bank reserve is short</span>
                   </label>
@@ -1050,7 +1059,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer"
+                  className="luxury-gold-btn w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer"
                 >
                   {mode === 'transfer' ? (
                     <ArrowLeftRight className="w-4 h-4" />
@@ -1074,7 +1083,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
       </section>
 
       {/* Immutable Ledger Audit Log */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
+      <section className="luxury-card celestial-prism-border rounded-xl p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -1125,7 +1134,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                         setAdjustTxId(tx.id);
                         setAdjustReason('');
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[#D4AF37] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[var(--gold-accent)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Adjust</span>
@@ -1143,7 +1152,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleAuditAdjust}
-            className="w-full max-w-md rounded-xl border border-[#D4AF37]/35 bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-4"
+            className="luxury-card celestial-prism-border w-full max-w-md rounded-xl border-[var(--gold-accent)]/35 bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-4"
           >
             <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
               Create Audited Adjustment
@@ -1174,7 +1183,7 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B0D0E] cursor-pointer"
+                className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Post Audit Reversal</span>

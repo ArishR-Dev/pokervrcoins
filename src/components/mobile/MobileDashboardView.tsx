@@ -6,7 +6,6 @@ import {
   Coins,
   Flag,
   Globe,
-  Hash,
   History,
   PlayCircle,
   Settings,
@@ -35,7 +34,6 @@ interface MobileDashboardViewProps {
   settings: AppSettings;
   onNavigate: (section: AppSection) => void;
   onSelectHistoryGame: (gameId: string) => void;
-  onQuickJoinCode?: (code: string) => void;
   onRequestEndSession?: () => void;
   autoClosedNotice?: AutoClosedSessionNotice | null;
   onDismissAutoClosedNotice?: () => void;
@@ -49,12 +47,12 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
   settings,
   onNavigate,
   onSelectHistoryGame,
-  onQuickJoinCode,
   onRequestEndSession,
   autoClosedNotice,
   onDismissAutoClosedNotice,
 }) => {
-  const [quickCode, setQuickCode] = useState('');
+  const [heroArtFailed, setHeroArtFailed] = useState(false);
+  const isCelestial = settings.theme === 'celestial';
 
   const latestGame = history[0] ?? null;
   const recentHistory = history.slice(0, 4);
@@ -62,17 +60,6 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
   const activePotTotal = activeGame
     ? activeGame.players.reduce((s, p) => s + p.totalHandContribution, 0)
     : 0;
-
-  const handleQuickCodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = quickCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
-    if (!cleaned) return;
-    if (onQuickJoinCode) {
-      onQuickJoinCode(cleaned);
-    } else {
-      onNavigate('online-lobby');
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -109,7 +96,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectHistoryGame(autoClosedNotice.gameId)}
-            className="w-full min-h-[40px] rounded-xl bg-[#D4AF37] px-3 py-2 text-xs font-semibold text-[#0B0D0E] cursor-pointer"
+            className="luxury-gold-btn w-full min-h-[40px] rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer"
           >
             View Session Summary
           </button>
@@ -117,18 +104,83 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
       )}
 
       {/* Hero Companion Card */}
-      <section className="rounded-3xl border border-[#D4AF37]/30 poker-felt-surface p-4 shadow-xl space-y-4">
-        <div className="flex items-start justify-between gap-3">
+      <section
+        className={`relative overflow-hidden rounded-3xl border poker-felt-surface p-4.5 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.85)] space-y-4 ${
+          isCelestial ? 'celestial-prism-border border-slate-200/25' : 'border-[#D4AF37]/30'
+        }`}
+      >
+        {isCelestial ? (
+          <>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 420 260"
+              preserveAspectRatio="xMidYMid slice"
+              className="pointer-events-none select-none absolute inset-0 w-full h-full opacity-55"
+            >
+              <defs>
+                <linearGradient id="celestialMobPrism" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+                  <stop offset="45%" stopColor="#BAE6FD" stopOpacity="0.5" />
+                  <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.85" />
+                  <stop offset="75%" stopColor="#DDD6FE" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <ellipse
+                cx="310"
+                cy="92"
+                rx="165"
+                ry="76"
+                transform="rotate(-18 310 92)"
+                fill="none"
+                stroke="url(#celestialMobPrism)"
+                strokeWidth="1.1"
+              />
+              <circle
+                cx="310"
+                cy="92"
+                r="92"
+                fill="none"
+                stroke="rgba(226,232,240,0.2)"
+                strokeWidth="0.8"
+                strokeDasharray="3 5"
+              />
+            </svg>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#040509]/70 via-[#080C16]/62 to-[#040509]/92"
+            />
+          </>
+        ) : (
+          <>
+            {!heroArtFailed && (
+              <img
+                src="/assets/aistudio/image_ed6879a6.png"
+                alt="Crowned sovereign crest"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroArtFailed(true)}
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center opacity-28 mix-blend-screen"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#04140B]/75 via-[#071D12]/65 to-[#04140B]/92"
+            />
+          </>
+        )}
+
+        <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold tracking-[0.22em] uppercase text-[#E6C665]">
+            <p className="text-[10px] font-semibold tracking-[0.24em] uppercase text-[var(--gold-bright)]">
               YOUR GAME. YOUR TABLE.
             </p>
-            <h1 className="font-display text-2xl font-bold tracking-[0.06em] text-[#F5F2EB] mt-1">
+            <h1 className="font-display text-[26px] leading-tight font-bold tracking-[0.07em] text-[#F7F4EC] mt-1 drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)]">
               {activeGame ? 'Table in Session' : 'CHIPORA'}
             </h1>
           </div>
 
-          <div className="flex items-center -space-x-2.5 shrink-0 pt-0.5">
+          <div className="flex items-center -space-x-2.5 shrink-0 pt-0.5 drop-shadow-[0_8px_14px_rgba(0,0,0,0.7)]">
             {settings.defaultDenominations.slice(0, 3).map((chip) => (
               <PokerChip
                 key={chip.id}
@@ -136,27 +188,27 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
                 color={chip.color}
                 accentColor={chip.accentColor}
                 appearance={settings.chipAppearance}
-                size={34}
+                size={36}
                 thickness={3}
               />
             ))}
           </div>
         </div>
 
-        <p className="text-xs leading-relaxed text-[#E2DFD7]/85">
+        <p className="relative z-10 text-xs leading-relaxed text-[#E8E5DC]/88">
           {activeGame
             ? `Hand #${activeGame.handNumber} · ${activeGame.players.length} seated · Blinds ${formatChips(activeGame.bettingConfig.smallBlind)}/${formatChips(activeGame.bettingConfig.bigBlind)} · Pot ${formatChips(activePotTotal)}`
             : 'Deal real cards at your table while CHIPORA tracks stacks, blinds, side pots, and multiplayer chip synchronization.'}
         </p>
 
         {/* Primary Play Actions */}
-        <div className="space-y-2.5">
+        <div className="relative z-10 space-y-2.5">
           {activeGame ? (
             <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => onNavigate('table')}
-                className="w-full min-h-[48px] flex items-center justify-between rounded-2xl bg-[#D4AF37] px-4 py-3 text-sm font-bold text-[#0B0D0E] active:scale-[0.98] transition-transform cursor-pointer"
+                className="luxury-gold-btn w-full min-h-[48px] flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-bold cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
                   <PlayCircle className="w-5 h-5" />
@@ -168,16 +220,16 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('bank')}
-                  className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-[#F5F2EB]/20 bg-black/30 px-3 py-2 text-xs font-medium text-[#F5F2EB] cursor-pointer"
+                  className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-[#F5F2EB]/20 bg-black/45 backdrop-blur-sm px-3 py-2 text-xs font-medium text-[#F5F2EB] cursor-pointer"
                 >
-                  <Coins className="w-4 h-4 text-[#D4AF37]" />
+                  <Coins className="w-4 h-4 text-[var(--gold-accent)]" />
                   <span>Chip Bank</span>
                 </button>
                 {onRequestEndSession && (
                   <button
                     type="button"
                     onClick={onRequestEndSession}
-                    className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-red-400/35 bg-red-950/35 px-3 py-2 text-xs font-medium text-red-200 cursor-pointer"
+                    className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-red-400/35 bg-red-950/45 backdrop-blur-sm px-3 py-2 text-xs font-medium text-red-200 cursor-pointer"
                   >
                     <Flag className="w-4 h-4 text-red-400" />
                     <span>End Session</span>
@@ -189,7 +241,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('start-game')}
-              className="w-full min-h-[48px] flex items-center justify-between rounded-2xl bg-[#D4AF37] px-4 py-3 text-sm font-bold text-[#0B0D0E] active:scale-[0.98] transition-transform cursor-pointer"
+              className="luxury-gold-btn w-full min-h-[48px] flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-bold cursor-pointer"
             >
               <span className="inline-flex items-center gap-2">
                 <PlayCircle className="w-5 h-5" />
@@ -209,10 +261,12 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
                   : 'online-lobby'
               )
             }
-            className="w-full min-h-[48px] flex items-center justify-between rounded-2xl border border-emerald-400/40 bg-emerald-950/50 px-4 py-3 text-sm font-semibold text-emerald-100 active:scale-[0.98] transition-transform cursor-pointer"
+            className="luxury-obsidian-btn w-full min-h-[48px] flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
-              <Globe className="w-5 h-5 text-emerald-400 shrink-0" />
+              <Globe
+                className={`w-5 h-5 shrink-0 ${isCelestial ? 'text-sky-200' : 'text-emerald-400'}`}
+              />
               <span className="truncate">
                 {onlineRoom
                   ? onlineRoom.status === 'lobby'
@@ -221,64 +275,19 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
                   : 'Online Table (Remote)'}
               </span>
             </span>
-            <ChevronRight className="w-4 h-4 text-emerald-400 shrink-0" />
+            <ChevronRight
+              className={`w-4 h-4 shrink-0 ${isCelestial ? 'text-sky-200' : 'text-emerald-400'}`}
+            />
           </button>
         </div>
       </section>
-
-      {/* Quick Join Room by 6-Character Code */}
-      {!onlineRoom && (
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-              <Hash className="w-4 h-4 text-[#D4AF37]" />
-              <span>Join Online Room Code</span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('online-lobby')}
-              className="text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
-            >
-              Create Room →
-            </button>
-          </div>
-          <form onSubmit={handleQuickCodeSubmit} className="flex items-center gap-2">
-            <input
-              type="text"
-              inputMode="text"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={6}
-              value={quickCode}
-              onChange={(e) =>
-                setQuickCode(
-                  e.target.value
-                    .replace(/[^A-Za-z0-9]/g, '')
-                    .toUpperCase()
-                    .slice(0, 6)
-                )
-              }
-              placeholder="AB7K92"
-              className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 font-mono-tabular text-sm font-bold tracking-[0.22em] uppercase text-[var(--text-primary)] placeholder:tracking-[0.15em] placeholder:text-[var(--text-muted)]/60 focus:outline-none focus:border-[#D4AF37]"
-            />
-            <button
-              type="submit"
-              disabled={quickCode.length < 6}
-              className="min-h-[44px] rounded-xl border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-4 py-2 text-xs font-bold text-[#D4AF37] disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Verify Code
-            </button>
-          </form>
-        </section>
-      )}
 
       {/* Quick Utilities: Players & Settings */}
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => onNavigate('players')}
-          className="min-h-[56px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3 flex items-center justify-between text-left cursor-pointer"
+          className="luxury-card min-h-[56px] rounded-2xl px-3.5 py-3 flex items-center justify-between text-left active:scale-[0.99] transition-transform cursor-pointer"
         >
           <div className="min-w-0">
             <span className="block text-xs text-[var(--text-muted)]">Saved Roster</span>
@@ -286,13 +295,13 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
               {players.length} Players
             </span>
           </div>
-          <Users className="w-5 h-5 text-[#D4AF37] shrink-0" />
+          <Users className="w-5 h-5 text-[var(--gold-accent)] shrink-0" />
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('settings')}
-          className="min-h-[56px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3 flex items-center justify-between text-left cursor-pointer"
+          className="luxury-card min-h-[56px] rounded-2xl px-3.5 py-3 flex items-center justify-between text-left active:scale-[0.99] transition-transform cursor-pointer"
         >
           <div className="min-w-0">
             <span className="block text-xs text-[var(--text-muted)]">Preferences</span>
@@ -300,13 +309,13 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
               Settings &amp; Backup
             </span>
           </div>
-          <Settings className="w-5 h-5 text-[#D4AF37] shrink-0" />
+          <Settings className="w-5 h-5 text-[var(--gold-accent)] shrink-0" />
         </button>
       </div>
 
       {/* Compact 2x2 Metrics */}
       <section className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+        <div className="luxury-card rounded-2xl p-3.5">
           <span className="text-[11px] text-[var(--text-muted)] block">Sessions Played</span>
           <span className="font-mono-tabular text-xl font-bold text-[var(--text-primary)] mt-1 block">
             {history.length}
@@ -316,7 +325,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
           </span>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+        <div className="luxury-card rounded-2xl p-3.5">
           <span className="text-[11px] text-[var(--text-muted)] block">Latest Winner</span>
           <span className="text-base font-bold text-[var(--text-primary)] mt-1 block truncate">
             {latestGame ? latestGame.topWinnerNames.join(', ') : '—'}
@@ -329,7 +338,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
 
       {/* Previous Game Standings Preview */}
       {latestGame && (
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <section className="luxury-card rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
               Last Session Standings
@@ -383,7 +392,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
       )}
 
       {/* Recent Game History List */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+      <section className="luxury-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
             Recent Sessions

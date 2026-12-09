@@ -26,6 +26,7 @@ import {
   AppSettings,
   BettingFormat,
   ChipDenomination,
+  OnlineCardMode,
   OnlineCreateRoomPayload,
   OnlineInvitePreview,
   OnlinePlayerCredentials,
@@ -41,7 +42,9 @@ import {
 } from '../../services/onlineClient';
 import { formatChips, generateId, PLAYER_AVATAR_COLORS } from '../../utils/format';
 import { ToastPayload, ToastType } from '../ui/ConfirmDialog';
+import { NumberStepperInput } from '../ui/NumberStepperInput';
 import { PokerChip } from '../ui/PokerChip';
+import { SelectDropdown } from '../ui/SelectDropdown';
 import { useViewportOrientation } from '../../hooks/useViewportOrientation';
 import { MobileOnlineLobbyView } from '../mobile/MobileOnlineLobbyView';
 
@@ -69,6 +72,7 @@ interface OnlineLobbyViewProps {
     clientAttemptId?: string;
   }) => Promise<void>;
   onReconnectSaved: (cred: OnlinePlayerCredentials) => Promise<void>;
+  onRemoveSavedRoom?: (roomId: string) => void | Promise<void>;
   onSendAction: (payload: OnlineActionPayload) => Promise<void>;
   onLeaveLocalView: () => void;
   onEndRoom: () => void;
@@ -93,6 +97,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   onJoinRoom,
   onJoinByCode,
   onReconnectSaved,
+  onRemoveSavedRoom,
   onSendAction,
   onLeaveLocalView,
   onEndRoom,
@@ -110,7 +115,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
 
   // Create form state
   const [roomName, setRoomName] = useState("Friday Night Hold'em");
-  const [hostName, setHostName] = useState('Host');
+  const [hostName, setHostName] = useState('');
   const [hostColor, setHostColor] = useState(PLAYER_AVATAR_COLORS[0]);
   const [maxPlayers, setMaxPlayers] = useState(6);
   const [startingStack, setStartingStack] = useState(settings.defaultStartingStack);
@@ -121,6 +126,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
     settings.defaultBettingConfig.format
   );
   const [bankMultiplier, setBankMultiplier] = useState(1);
+  const [cardMode, setCardMode] = useState<OnlineCardMode>('cards');
   const [denominations] = useState<ChipDenomination[]>(() =>
     structuredClone(settings.defaultDenominations)
   );
@@ -225,17 +231,23 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedHostName = hostName.trim();
+    if (!trimmedHostName) {
+      setCreateError('Please enter your name before creating a table.');
+      return;
+    }
     setCreateError('');
     setCreating(true);
     try {
       await onCreateRoom({
-        hostName,
+        hostName: trimmedHostName,
         hostAvatarColor: hostColor,
         roomName,
         maxPlayers,
         startingStack,
         bankReserveMultiplier: bankMultiplier,
         denominations,
+        cardMode,
         bettingConfig: {
           ...settings.defaultBettingConfig,
           format: bettingFormat,
@@ -355,6 +367,8 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
         setBettingFormat={setBettingFormat}
         bankMultiplier={bankMultiplier}
         setBankMultiplier={setBankMultiplier}
+        cardMode={cardMode}
+        setCardMode={setCardMode}
         denominations={denominations}
         creating={creating}
         createError={createError}
@@ -382,6 +396,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
         onJoinSubmit={handleJoinSubmit}
         onResetJoinState={resetJoinState}
         onReconnectSaved={onReconnectSaved}
+        onRemoveSavedRoom={onRemoveSavedRoom}
         onSendAction={onSendAction}
         onLeaveLocalView={onLeaveLocalView}
         onEndRoom={onEndRoom}
@@ -485,9 +500,16 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
               {room.roomName}
             </h1>
-            <p className="text-xs text-[var(--text-secondary)] font-mono-tabular">
-              Host: {room.hostName} · {room.presences.length}/{room.maxPlayers} players ·{' '}
-              {availableSeats} {availableSeats === 1 ? 'seat' : 'seats'} open
+            <p className="text-xs text-[var(--text-secondary)] font-mono-tabular flex flex-wrap items-center gap-1">
+              <span className="inline-flex items-center gap-1">
+                <span>{room.hostName}</span>
+                <Crown className="w-3 h-3 text-[var(--gold-accent)]" aria-label="Room host" />
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {room.presences.length}/{room.maxPlayers} players ·{' '}
+                {availableSeats} {availableSeats === 1 ? 'seat' : 'seats'} open
+              </span>
             </p>
           </div>
 
@@ -496,7 +518,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
               <button
                 type="button"
                 onClick={onGoToTable}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>Enter Live Table</span>
@@ -514,13 +536,13 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
 
         {/* Invite & Room Code Sharing Card (Host sees Room Code + Private Invite Link controls) */}
         {isHost && (
-          <div className="rounded-2xl border border-[#D4AF37]/35 bg-[var(--bg-surface)] p-5 space-y-5">
+          <div className="rounded-2xl border border-[var(--gold-accent)]/35 bg-[var(--bg-surface)] celestial-prism-border p-5 space-y-5">
             {/* 6-Character Room Code */}
             <div className="space-y-3 pb-4 border-b border-[var(--border-subtle)]">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
-                    <Hash className="w-4 h-4 text-[#D4AF37]" />
+                    <Hash className="w-4 h-4 text-[var(--gold-accent)]" />
                     <span>Room Code</span>
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -532,7 +554,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                     type="button"
                     data-testid="host-regenerate-code-btn"
                     onClick={() => onSendAction({ kind: 'host-regenerate-code' })}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[#D4AF37] hover:text-[var(--text-primary)] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--gold-accent)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>New Code</span>
@@ -570,12 +592,12 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                   <div
                     data-testid="host-room-code-display"
-                    className="flex-1 rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-canvas)] px-4 py-2.5 flex items-center justify-between gap-3"
+                    className="flex-1 rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-canvas)] px-4 py-2.5 flex items-center justify-between gap-3"
                   >
                     <span className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
                       Active Code
                     </span>
-                    <strong className="font-mono-tabular text-xl sm:text-2xl font-bold tracking-[0.26em] text-[#E6C665] select-all">
+                    <strong className="font-mono-tabular text-xl sm:text-2xl font-bold tracking-[0.26em] text-[var(--gold-accent)] select-all">
                       {room.roomCode || '------'}
                     </strong>
                   </div>
@@ -583,7 +605,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                     type="button"
                     data-testid="host-copy-code-btn"
                     onClick={handleCopyRoomCode}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer shrink-0"
+                    className="luxury-gold-btn inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-bold cursor-pointer shrink-0"
                   >
                     {copiedRoomCode ? (
                       <Check className="w-3.5 h-3.5" />
@@ -601,7 +623,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
-                    <Link2 className="w-4 h-4 text-[#D4AF37]" />
+                    <Link2 className="w-4 h-4 text-[var(--gold-accent)]" />
                     <span>Private Invite Link</span>
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -612,7 +634,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSendAction({ kind: 'host-regenerate-invite' })}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[#D4AF37] hover:text-[var(--text-primary)] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--gold-accent)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>New Link</span>
@@ -651,7 +673,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyInvite}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-4 py-2 text-xs font-bold text-[#E6C665] hover:bg-[#D4AF37]/25 cursor-pointer shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/15 px-4 py-2 text-xs font-bold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/25 cursor-pointer shrink-0"
                   >
                     {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
@@ -659,9 +681,9 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   <button
                     type="button"
                     onClick={handleShareInvite}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer shrink-0"
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <Share2 className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                     <span>Share Invite Link</span>
                   </button>
                 </div>
@@ -671,7 +693,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             {credentials.hostRecoveryCode && (
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-                  <KeyRound className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  <KeyRound className="w-4 h-4 text-[var(--gold-accent)] shrink-0" />
                   <span>
                     Host Recovery Code:{' '}
                     <strong className="font-mono-tabular text-[var(--text-primary)]">
@@ -704,11 +726,11 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
 
         {/* Table Configuration & Seated Players */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+          <div className="lg:col-span-7 rounded-2xl luxury-card celestial-prism-border p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
-                  <Users className="w-4 h-4 text-[#D4AF37]" />
+                  <Users className="w-4 h-4 text-[var(--gold-accent)]" />
                   <span>
                     Seated Players ({room.presences.length} / {room.maxPlayers})
                   </span>
@@ -728,7 +750,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                     myPresence.ready
                       ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                      : 'bg-[#D4AF37] text-[#0B0D0E] hover:bg-[#E6C665]'
+                      : 'luxury-gold-btn'
                   }`}
                 >
                   <UserCheck className="w-3.5 h-3.5" />
@@ -745,7 +767,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                     key={p.playerId}
                     className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 ${
                       isMe
-                        ? 'border-[#D4AF37]/60 bg-[#D4AF37]/8'
+                        ? 'border-[var(--gold-accent)]/60 bg-[var(--gold-accent)]/8'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
                     }`}
                   >
@@ -761,17 +783,15 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                           <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                             {p.name}
                           </span>
+                          {p.isHost && (
+                            <Crown
+                              className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0"
+                              aria-label="Room host"
+                            />
+                          )}
                           {isMe && (
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--gold-accent)]">
                               (You)
-                            </span>
-                          )}
-                          {p.isHost && (
-                            <span
-                              title="Host"
-                              className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#D4AF37]"
-                            >
-                              <Crown className="w-3 h-3" /> Host
                             </span>
                           )}
                         </div>
@@ -798,7 +818,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                               : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
                           }`}
                         >
-                          {p.isHost ? 'Host' : p.ready ? 'Ready' : 'Waiting'}
+                          {p.isHost || p.ready ? 'Ready' : 'Waiting'}
                         </span>
                       )}
                       {isHost && p.playerId !== credentials.playerId && (
@@ -842,7 +862,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                       onNotify({ type: 'error', title: 'Cannot start table', description: err.message })
                     )
                   }
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-bold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-bold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Play className="w-4 h-4" />
                   <span>
@@ -862,11 +882,65 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             )}
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4 text-sm">
+          <div className="lg:col-span-5 rounded-2xl luxury-card celestial-prism-border p-5 space-y-4 text-sm">
             <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
               Table Rules
             </h2>
             <dl className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-secondary)]">Table Mode</dt>
+                <dd className="font-semibold text-[var(--gold-accent)]">
+                  {(room.config.cardMode ?? 'coins-only') === 'cards'
+                    ? "With Cards (Hold'em)"
+                    : 'Only Virtual Coins'}
+                </dd>
+              </div>
+              {isHost && room.status === 'lobby' && (
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    data-testid="lobby-mode-cards-btn"
+                    onClick={() =>
+                      onSendAction({ kind: 'host-set-card-mode', cardMode: 'cards' }).catch(
+                        (err) =>
+                          onNotify({
+                            type: 'error',
+                            title: 'Mode update failed',
+                            description: err.message,
+                          })
+                      )
+                    }
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                      (room.config.cardMode ?? 'coins-only') === 'cards'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    With Cards
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="lobby-mode-coins-btn"
+                    onClick={() =>
+                      onSendAction({ kind: 'host-set-card-mode', cardMode: 'coins-only' }).catch(
+                        (err) =>
+                          onNotify({
+                            type: 'error',
+                            title: 'Mode update failed',
+                            description: err.message,
+                          })
+                      )
+                    }
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                      (room.config.cardMode ?? 'coins-only') === 'coins-only'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Only Virtual Coins
+                  </button>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-[var(--text-secondary)]">Betting Rules</dt>
                 <dd className="font-semibold capitalize text-[var(--text-primary)]">
@@ -912,8 +986,9 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
               ))}
             </div>
             <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] p-3 text-[11px] text-[var(--text-secondary)]">
-              Deal physical cards live (or via video call). CHIPORA synchronizes chips, drag-and-drop
-              betting, side pots, and payouts across every player&apos;s device.
+              {(room.config.cardMode ?? 'coins-only') === 'cards'
+                ? 'CHIPORA deals private hole cards to each player device, reveals Flop, Turn, and River cards in real time, and highlights winning hands at Showdown.'
+                : 'Deal physical cards live (or via video call). CHIPORA synchronizes chips, drag-and-drop betting, side pots, and payouts across every player’s device.'}
             </div>
           </div>
         </div>
@@ -944,9 +1019,9 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
           <span>Back to Online Table Hub</span>
         </button>
 
-        <div className="rounded-2xl border border-[#D4AF37]/35 bg-[var(--bg-surface)] p-6 space-y-5">
+        <div className="rounded-2xl border border-[var(--gold-accent)]/35 bg-[var(--bg-surface)] celestial-prism-border p-6 space-y-5">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--gold-accent)]">
               {verifiedRoomCode ? `Room Code ${verifiedRoomCode}` : 'Private Online Table Invite'}
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-[var(--text-primary)]">
@@ -988,6 +1063,14 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   <span className="text-[var(--text-muted)] block">Starting Stack</span>
                   <strong className="font-mono-tabular text-[var(--gold-accent)]">
                     {formatChips(invitePreview.startingStack)}
+                  </strong>
+                </div>
+                <div className="col-span-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                  <span className="text-[var(--text-muted)]">Table Mode</span>
+                  <strong className="text-[var(--gold-accent)]">
+                    {(invitePreview.cardMode ?? 'coins-only') === 'cards'
+                      ? "With Cards (Texas Hold'em)"
+                      : 'Only Virtual Coins'}
                   </strong>
                 </div>
                 {invitePreview.seatedNames.length > 0 && (
@@ -1037,7 +1120,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                       value={joinName}
                       onChange={(e) => setJoinName(e.target.value)}
                       placeholder="Enter your name for the table..."
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
                     />
                   </div>
 
@@ -1052,7 +1135,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                           type="button"
                           onClick={() => setJoinColor(color)}
                           className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
-                            joinColor === color ? 'border-[#D4AF37] scale-110' : 'border-transparent'
+                            joinColor === color ? 'border-[var(--gold-accent)] scale-110' : 'border-transparent'
                           }`}
                           style={{ backgroundColor: color }}
                         />
@@ -1063,7 +1146,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   <button
                     type="submit"
                     disabled={joining || !joinName.trim()}
-                    className="w-full rounded-lg bg-[#D4AF37] px-5 py-3 text-sm font-bold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-45 cursor-pointer"
+                    className="luxury-gold-btn w-full rounded-lg px-5 py-3 text-sm font-bold disabled:opacity-45 cursor-pointer"
                   >
                     {joining ? 'Joining Table...' : 'Join Online Table'}
                   </button>
@@ -1091,10 +1174,10 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
 
         <form
           onSubmit={handleCreateSubmit}
-          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-6"
+          className="rounded-2xl luxury-card celestial-prism-border p-6 space-y-6"
         >
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--gold-accent)]">
               Remote Multiplayer · Host Setup
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-[var(--text-primary)]">
@@ -1116,22 +1199,88 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 maxLength={40}
                 value={roomName}
                 onChange={(e) => setRoomName(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                Your Host Display Name
+                Your Name
               </label>
               <input
                 type="text"
                 required
                 maxLength={28}
+                placeholder="Enter your name"
                 value={hostName}
                 onChange={(e) => setHostName(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[var(--text-secondary)]">
+              Online Table Mode
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                data-testid="create-mode-cards-btn"
+                onClick={() => setCardMode('cards')}
+                className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                  cardMode === 'cards'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--gold-accent)]/45'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[var(--text-primary)]">
+                    With Cards (Texas Hold&apos;em)
+                  </span>
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                      cardMode === 'cards'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {cardMode === 'cards' && <Check className="w-2.5 h-2.5 text-[var(--accent-ink)]" />}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Deals private hole cards and Flop, Turn &amp; River cards across every player&apos;s screen.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                data-testid="create-mode-coins-btn"
+                onClick={() => setCardMode('coins-only')}
+                className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                  cardMode === 'coins-only'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--gold-accent)]/45'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[var(--text-primary)]">
+                    Only Virtual Coins
+                  </span>
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                      cardMode === 'coins-only'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {cardMode === 'coins-only' && <Check className="w-2.5 h-2.5 text-[var(--accent-ink)]" />}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  Use physical cards at your table or video call — CHIPORA manages chips, blinds &amp; pots.
+                </p>
+              </button>
             </div>
           </div>
 
@@ -1148,7 +1297,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                     onClick={() => setMaxPlayers(cap)}
                     className={`px-3 py-1.5 rounded-lg border font-mono-tabular text-xs font-bold cursor-pointer ${
                       maxPlayers === cap
-                        ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0B0D0E]'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]'
                     }`}
                   >
@@ -1160,7 +1309,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                Host Avatar Color
+                Your Avatar Color
               </label>
               <div className="flex flex-wrap gap-2 pt-1">
                 {PLAYER_AVATAR_COLORS.map((color) => (
@@ -1169,7 +1318,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                     type="button"
                     onClick={() => setHostColor(color)}
                     className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
-                      hostColor === color ? 'border-[#D4AF37] scale-110' : 'border-transparent'
+                      hostColor === color ? 'border-[var(--gold-accent)] scale-110' : 'border-transparent'
                     }`}
                     style={{ backgroundColor: color }}
                   />
@@ -1190,19 +1339,20 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   onClick={() => setStartingStack(preset)}
                   className={`rounded-lg border px-3.5 py-2 font-mono-tabular text-xs font-bold cursor-pointer ${
                     startingStack === preset
-                      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0B0D0E]'
+                      ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]'
                   }`}
                 >
                   {formatChips(preset)}
                 </button>
               ))}
-              <input
-                type="number"
+              <NumberStepperInput
                 min={10}
+                step={100}
+                ariaLabel="Starting Chips Per Player"
                 value={startingStack}
-                onChange={(e) => setStartingStack(Math.max(10, Number(e.target.value)))}
-                className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-xs text-[var(--text-primary)]"
+                onChange={(val) => setStartingStack(Math.max(10, val))}
+                className="w-36"
               />
             </div>
           </div>
@@ -1210,46 +1360,49 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Small Blind</label>
-              <input
-                type="number"
+              <NumberStepperInput
                 min={0}
+                step={5}
+                ariaLabel="Small Blind"
                 value={smallBlind}
-                onChange={(e) => setSmallBlind(Math.max(0, Number(e.target.value)))}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm"
+                onChange={(val) => setSmallBlind(Math.max(0, val))}
               />
             </div>
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Big Blind</label>
-              <input
-                type="number"
+              <NumberStepperInput
                 min={0}
+                step={10}
+                ariaLabel="Big Blind"
                 value={bigBlind}
-                onChange={(e) => setBigBlind(Math.max(0, Number(e.target.value)))}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm"
+                onChange={(val) => setBigBlind(Math.max(0, val))}
               />
             </div>
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Ante</label>
-              <input
-                type="number"
+              <NumberStepperInput
                 min={0}
+                step={5}
+                ariaLabel="Ante"
                 value={ante}
-                onChange={(e) => setAnte(Math.max(0, Number(e.target.value)))}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm"
+                onChange={(val) => setAnte(Math.max(0, val))}
               />
             </div>
             <div>
               <label className="block text-xs text-[var(--text-secondary)] mb-1">Betting Rules</label>
-              <select
+              <SelectDropdown<BettingFormat>
+                ariaLabel="Betting Rules"
                 value={bettingFormat}
-                onChange={(e) => setBettingFormat(e.target.value as BettingFormat)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs"
-              >
-                <option value="no-limit">No-Limit</option>
-                <option value="pot-limit">Pot-Limit</option>
-                <option value="fixed-limit">Fixed-Limit</option>
-                <option value="custom">Custom</option>
-              </select>
+                onChange={setBettingFormat}
+                options={[
+                  { value: 'no-limit', label: 'No-Limit' },
+                  { value: 'pot-limit', label: 'Pot-Limit' },
+                  { value: 'fixed-limit', label: 'Fixed-Limit' },
+                  { value: 'custom', label: 'Custom' },
+                ]}
+                size="sm"
+                triggerClassName="min-h-[38px] rounded-lg"
+              />
             </div>
           </div>
 
@@ -1257,15 +1410,20 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             <span className="text-[var(--text-secondary)]">
               Chip Bank Reserve Multiplier (for Make Change &amp; Rebuys)
             </span>
-            <select
+            <SelectDropdown<number>
+              ariaLabel="Chip Bank Reserve Multiplier"
               value={bankMultiplier}
-              onChange={(e) => setBankMultiplier(Number(e.target.value))}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs"
-            >
-              <option value={1}>1× Player Total</option>
-              <option value={2}>2× Player Total</option>
-              <option value={4}>4× Player Total</option>
-            </select>
+              onChange={setBankMultiplier}
+              options={[
+                { value: 1, label: '1× Player Total' },
+                { value: 2, label: '2× Player Total' },
+                { value: 4, label: '4× Player Total' },
+              ]}
+              size="sm"
+              align="right"
+              className="min-w-[168px]"
+              triggerClassName="bg-[var(--bg-surface)] rounded-lg"
+            />
           </div>
 
           {createError && (
@@ -1285,7 +1443,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-bold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-50 cursor-pointer"
+              className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-bold disabled:opacity-50 cursor-pointer"
             >
               <Globe className="w-4 h-4" />
               <span>{creating ? 'Creating Room...' : 'Create Online Room'}</span>
@@ -1301,7 +1459,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--gold-accent)]">
             CHIPORA · Phase 2
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
@@ -1322,16 +1480,16 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="rounded-2xl border border-[#D4AF37]/35 poker-felt-surface p-6 flex flex-col justify-between gap-5 shadow-xl">
+        <div className="rounded-2xl border border-[var(--gold-accent)]/35 poker-felt-surface celestial-prism-border p-6 flex flex-col justify-between gap-5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)]">
           <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E6C665]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--gold-bright)]">
               <Crown className="w-3.5 h-3.5" />
               <span>Host a Room</span>
             </span>
-            <h2 className="font-display text-xl font-bold text-[#F5F2EB]">
+            <h2 className="font-display text-xl font-bold text-[#F6F3EC]">
               Create Private Online Game
             </h2>
-            <p className="text-xs leading-relaxed text-[#E2DFD7]/80">
+            <p className="text-xs leading-relaxed text-[#E2DFD7]/82">
               Set blinds, starting stacks, chip denominations, and invite up to 7 friends using a
               private shareable link.
             </p>
@@ -1340,17 +1498,17 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             type="button"
             data-testid="open-create-online-btn"
             onClick={() => setSubMode('create')}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-3 text-sm font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+            className="luxury-gold-btn w-full inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold cursor-pointer"
           >
             <Globe className="w-4 h-4" />
             <span>Create Online Table</span>
           </button>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 flex flex-col justify-between gap-4">
+        <div className="luxury-card celestial-prism-border rounded-2xl p-6 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--gold-accent)]">
                 {joinMethodTab === 'code' ? (
                   <Hash className="w-3.5 h-3.5" />
                 ) : (
@@ -1368,7 +1526,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   }}
                   className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
                     joinMethodTab === 'code'
-                      ? 'bg-[#D4AF37] text-[#0B0D0E]'
+                      ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -1383,7 +1541,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   }}
                   className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
                     joinMethodTab === 'link'
-                      ? 'bg-[#D4AF37] text-[#0B0D0E]'
+                      ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -1399,7 +1557,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
                   Enter the 6-character room code shared by your host (for example{' '}
-                  <code className="font-mono-tabular text-[#E6C665]">AB7K92</code>).
+                  <code className="font-mono-tabular text-[var(--gold-accent)]">AB7K92</code>).
                 </p>
               </>
             ) : (
@@ -1435,7 +1593,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   if (codeError) setCodeError('');
                 }}
                 placeholder="AB7K92"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono-tabular text-lg font-bold tracking-[0.28em] uppercase text-[var(--text-primary)] placeholder:tracking-[0.2em] placeholder:text-[var(--text-muted)]/50 focus:outline-none focus:border-[#D4AF37]"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono-tabular text-lg font-bold tracking-[0.28em] uppercase text-[var(--text-primary)] placeholder:tracking-[0.2em] placeholder:text-[var(--text-muted)]/50 focus:outline-none focus:border-[var(--gold-accent)]"
               />
               {codeError && (
                 <p
@@ -1449,7 +1607,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 type="submit"
                 data-testid="join-room-code-btn"
                 disabled={verifyingCode || roomCodeInput.length < 6}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-4 py-2.5 text-xs font-bold text-[#D4AF37] hover:bg-[#D4AF37]/25 disabled:opacity-45 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/15 px-4 py-2.5 text-xs font-bold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/25 disabled:opacity-45 cursor-pointer"
               >
                 {verifyingCode ? (
                   <>
@@ -1471,13 +1629,13 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                   if (previewError) setPreviewError('');
                 }}
                 placeholder="https://.../j/K7M9P2-x8Qp2L or K7M9P2-x8Qp2L"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
               {previewError && <p className="text-xs text-red-400">{previewError}</p>}
               <button
                 type="submit"
                 disabled={!inviteInput.trim()}
-                className="w-full rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-4 py-2.5 text-xs font-bold text-[#D4AF37] hover:bg-[#D4AF37]/25 disabled:opacity-45 cursor-pointer"
+                className="w-full rounded-lg border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/15 px-4 py-2.5 text-xs font-bold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/25 disabled:opacity-45 cursor-pointer"
               >
                 Inspect Invite &amp; Join
               </button>
@@ -1487,10 +1645,15 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       </div>
 
       {savedRooms.length > 0 && (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
-          <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
-            Recent Online Sessions on This Device
-          </h2>
+        <div className="rounded-2xl luxury-card celestial-prism-border p-5 space-y-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+              Saved Online Sessions
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Rejoin an active table on this device if you refreshed or lost connection.
+            </p>
+          </div>
           <div className="divide-y divide-[var(--border-subtle)]">
             {savedRooms.slice(0, 5).map((item) => (
               <div
@@ -1499,19 +1662,34 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
               >
                 <div>
                   <p className="font-semibold text-[var(--text-primary)]">{item.roomName}</p>
-                  <p className="text-xs text-[var(--text-muted)] font-mono-tabular">
-                    {item.roomId} · Seated as {item.playerName}
-                    {item.isHost ? ' (Host)' : ''}
+                  <p className="text-xs text-[var(--text-muted)] font-mono-tabular flex items-center gap-1 flex-wrap">
+                    <span>{item.roomId} · Seated as {item.playerName}</span>
+                    {item.isHost && (
+                      <Crown className="w-3 h-3 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
+                    )}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onReconnectSaved(item)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/12 px-3 py-1.5 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37]/22 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Reconnect</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onReconnectSaved(item)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/12 px-3 py-1.5 text-xs font-semibold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/22 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Reconnect</span>
+                  </button>
+                  {onRemoveSavedRoom && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveSavedRoom(item.roomId)}
+                      aria-label={`Remove saved session ${item.roomName}`}
+                      title="Remove saved session"
+                      className="inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-muted)] hover:text-red-400 hover:border-red-400/40 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

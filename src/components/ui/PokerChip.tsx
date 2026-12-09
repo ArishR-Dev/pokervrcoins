@@ -93,9 +93,9 @@ export const PokerChip: React.FC<PokerChipProps> = ({
           <stop offset="100%" stopColor="#000000" stopOpacity="0.42" />
         </radialGradient>
         <linearGradient id={`goldBevel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FCE9A6" />
-          <stop offset="50%" stopColor="#D4AF37" />
-          <stop offset="100%" stopColor="#7C5C10" />
+          <stop offset="0%" stopColor="var(--chip-bevel-light, #FCE9A6)" />
+          <stop offset="50%" stopColor="var(--chip-bevel-mid, #D4AF37)" />
+          <stop offset="100%" stopColor="var(--chip-bevel-dark, #7C5C10)" />
         </linearGradient>
         <linearGradient id={`inlayBevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#000000" stopOpacity="0.16" />
@@ -147,7 +147,7 @@ export const PokerChip: React.FC<PokerChipProps> = ({
           <g key={deg} transform={`rotate(${deg} 50 50)`}>
             <path
               d="M41.5 3.2 L58.5 3.2 L55 14 L45 14 Z"
-              fill={idx % 2 === 0 ? accentColor : '#D4AF37'}
+              fill={idx % 2 === 0 ? accentColor : 'var(--chip-rim-accent, #D4AF37)'}
             />
           </g>
         ))}
@@ -191,7 +191,7 @@ export const PokerChip: React.FC<PokerChipProps> = ({
         cy="50"
         r="26"
         fill={centerFill}
-        stroke={appearance === 'royal-crown' ? `url(#goldBevel-${uid})` : '#D4AF37'}
+        stroke={appearance === 'royal-crown' ? `url(#goldBevel-${uid})` : 'var(--chip-rim-accent, #D4AF37)'}
         strokeWidth="2.5"
       />
       <circle cx="50" cy="50" r="25" fill={`url(#inlayBevel-${uid})`} />
@@ -206,8 +206,8 @@ export const PokerChip: React.FC<PokerChipProps> = ({
       />
 
       {/* Geometric Micro Bars (pure chip pattern, no card suits) */}
-      <rect x="45" y="31" width="10" height="1.8" rx="0.9" fill="#D4AF37" />
-      <rect x="45" y="67.2" width="10" height="1.8" rx="0.9" fill="#D4AF37" />
+      <rect x="45" y="31" width="10" height="1.8" rx="0.9" fill="var(--chip-rim-accent, #D4AF37)" />
+      <rect x="45" y="67.2" width="10" height="1.8" rx="0.9" fill="var(--chip-rim-accent, #D4AF37)" />
 
       {/* Crisp Denomination Value */}
       <text
@@ -363,7 +363,7 @@ export const ChipStack: React.FC<ChipStackProps> = ({
         })}
       </div>
       {showTotal && (
-        <span className="font-mono-tabular text-xs font-semibold text-[#F5F2EB] bg-black/60 border border-[#D4AF37]/35 px-2 py-0.5 rounded shadow">
+        <span className="font-mono-tabular text-xs font-semibold text-[#F5F2EB] bg-black/60 border border-[var(--gold-accent)]/35 px-2 py-0.5 rounded shadow">
           {formatChips(amount)}
         </span>
       )}

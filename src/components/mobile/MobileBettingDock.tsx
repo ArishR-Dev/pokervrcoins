@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Check, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Check,
+  Crown,
+  Eye,
+  EyeOff,
+  SlidersHorizontal,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { BettingActionType, ValidActionLimits } from '../../engine/bettingEngine';
 import {
   computeInventoryTotal,
@@ -8,9 +17,16 @@ import {
   normalizeInventory,
   subtractInventory,
 } from '../../engine/chipInventory';
-import { ActiveGame, AppSettings, ChipDenomination, TablePlayer } from '../../types/poker';
+import {
+  ActiveGame,
+  AppSettings,
+  ChipDenomination,
+  PlayingCard as PlayingCardType,
+  TablePlayer,
+} from '../../types/poker';
 import { formatChips } from '../../utils/format';
 import { ActiveChipDrag, DragChipItem, DropTargetInfo } from '../chips/ChipDragProvider';
+import { PlayingCard } from '../ui/PlayingCard';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
 
 interface MobileBettingDockProps {
@@ -54,6 +70,10 @@ interface MobileBettingDockProps {
   disabledReason?: string;
   isYou?: boolean;
   isHostBadge?: boolean;
+  holeCards?: PlayingCardType[];
+  faceDownCount?: number;
+  handStrengthLabel?: string;
+  canHideOwnCards?: boolean;
 }
 
 export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
@@ -89,12 +109,17 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
   disabledReason,
   isYou = false,
   isHostBadge = false,
+  holeCards,
+  faceDownCount = 0,
+  handStrengthLabel,
+  canHideOwnCards = false,
 }) => {
   const [multiplier, setMultiplier] = useState<1 | 2 | 5 | 'all'>(1);
   const [bundleMode, setBundleMode] = useState(false);
   const [bundleMap, setBundleMap] = useState<Record<string, number>>({});
   const [customOpen, setCustomOpen] = useState(false);
   const [customInput, setCustomInput] = useState('');
+  const [cardsHidden, setCardsHidden] = useState(false);
 
   useEffect(() => {
     setBundleMap({});
@@ -222,7 +247,6 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
     isDealer ? 'D' : null,
     isSB ? 'SB' : null,
     isBB ? 'BB' : null,
-    isHostBadge ? 'Host' : null,
   ].filter(Boolean);
 
   const borderClasses = isTargeted
@@ -230,9 +254,9 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
       ? 'border-emerald-400 bg-emerald-950/45 ring-2 ring-emerald-400/60'
       : 'border-red-400 bg-red-950/40 ring-2 ring-red-400/60'
     : canAcceptDrop
-    ? 'border-[#D4AF37] bg-[#D4AF37]/10'
+    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/10'
     : isTurn && isBettingActive
-    ? 'border-[#E6C665]/75 bg-[var(--bg-surface)]'
+    ? 'border-[var(--gold-bright)]/75 bg-[var(--bg-surface)]'
     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]';
 
   const handleApplyCustom = (e: React.FormEvent) => {
@@ -268,6 +292,9 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
               {player.name}
               {isYou ? ' (You)' : ''}
             </h2>
+            {isHostBadge && (
+              <Crown className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
+            )}
             {roleMarkers.length > 0 && (
               <span className="font-mono-tabular text-[11px] font-bold text-[var(--gold-accent)] shrink-0">
                 · {roleMarkers.join(' · ')}
@@ -293,7 +320,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
             {stagedTotal > 0 && (
               <>
                 <span aria-hidden="true"> · </span>
-                <span className="text-[#E6C665]">Staged {formatChips(stagedTotal)}</span>
+                <span className="text-[var(--gold-bright)]">Staged {formatChips(stagedTotal)}</span>
               </>
             )}
           </p>
@@ -329,6 +356,60 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
         </div>
       </div>
 
+      {/* Optional Hole Cards Strip (Online With Cards mode) */}
+      {((holeCards && holeCards.length > 0) || faceDownCount > 0) && (
+        <div
+          data-testid={`mobile-hole-cards-${player.profileId}`}
+          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-canvas)] px-2.5 py-1.5"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {holeCards && holeCards.length > 0
+                ? cardsHidden
+                  ? holeCards.map((_, idx) => (
+                      <PlayingCard
+                        key={`hidden-${idx}`}
+                        faceDown
+                        size="sm"
+                        animate={false}
+                      />
+                    ))
+                  : holeCards.map((card, idx) => (
+                      <PlayingCard
+                        key={`${card.suit}-${card.rank}-${idx}`}
+                        card={card}
+                        size="sm"
+                        animate={settings.animationsEnabled}
+                      />
+                    ))
+                : Array.from({ length: faceDownCount }).map((_, idx) => (
+                    <PlayingCard key={`back-${idx}`} faceDown size="sm" animate={false} />
+                  ))}
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                Your Hand
+              </span>
+              <span className="block text-xs font-semibold text-[var(--gold-bright)] truncate">
+                {cardsHidden
+                  ? 'Hidden'
+                  : handStrengthLabel || (holeCards && holeCards.length > 0 ? 'Dealt' : 'Face-down')}
+              </span>
+            </div>
+          </div>
+          {canHideOwnCards && holeCards && holeCards.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCardsHidden((v) => !v)}
+              aria-label={cardsHidden ? 'Show your hole cards' : 'Hide your hole cards'}
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] cursor-pointer shrink-0"
+            >
+              {cardsHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Multiplier Bar + Make Change */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
@@ -343,7 +424,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
               }}
               className={`min-h-[34px] min-w-[36px] px-2 rounded-lg font-mono-tabular cursor-pointer disabled:opacity-40 whitespace-nowrap ${
                 !bundleMode && multiplier === m
-                  ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+                  ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
@@ -356,7 +437,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
             onClick={() => setBundleMode((b) => !b)}
             className={`min-h-[34px] px-2.5 rounded-lg font-medium cursor-pointer disabled:opacity-40 whitespace-nowrap ${
               bundleMode
-                ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+                ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
                 : 'text-[var(--text-secondary)]'
             }`}
           >
@@ -375,7 +456,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 aria-label="Custom wager amount"
                 className={`min-h-[34px] inline-flex items-center gap-1 rounded-xl border px-2.5 text-[11px] font-medium cursor-pointer ${
                   customOpen
-                    ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#E6C665]'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/15 text-[var(--gold-bright)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                 }`}
               >
@@ -387,9 +468,9 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
             <button
               type="button"
               onClick={onOpenMakeChange}
-              className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[#D4AF37] cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--gold-accent)] cursor-pointer"
             >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
               <span>Change</span>
             </button>
           )}
@@ -406,12 +487,12 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
             value={customInput}
             onChange={(e) => setCustomInput(e.target.value)}
             placeholder={`Amount (max ${formatChips(player.balance)})`}
-            className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+            className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
           />
           <button
             type="submit"
             disabled={!customInput || Number(customInput) <= 0}
-            className="min-h-[42px] rounded-xl bg-[#D4AF37] px-3.5 text-xs font-bold text-[#0B0D0E] disabled:opacity-45 cursor-pointer shrink-0"
+            className="luxury-gold-btn min-h-[42px] rounded-xl px-3.5 text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
           >
             Stage
           </button>
@@ -506,7 +587,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
 
       {/* Drag All Stack Helper */}
       {multiplier === 'all' && !bundleMode && controlsEnabled && availableItems.length > 0 && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/50 bg-[#D4AF37]/12 px-3 py-2 text-xs">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/12 px-3 py-2 text-xs">
           <div
             onPointerDown={(e) => startSeatDrag(e, true)}
             className="touch-none cursor-grab active:cursor-grabbing flex items-center gap-2 min-w-0 flex-1"
@@ -521,14 +602,14 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
               showTotal={false}
               compact
             />
-            <span className="font-mono-tabular font-bold text-[#E6C665] truncate">
+            <span className="font-mono-tabular font-bold text-[var(--gold-bright)] truncate">
               Drag All ({formatChips(effectiveBalance)})
             </span>
           </div>
           <button
             type="button"
             onClick={() => setMultiplier(1)}
-            className="min-h-[32px] rounded-lg border border-white/20 px-2.5 text-[11px] text-[var(--text-secondary)] cursor-pointer shrink-0"
+            className="min-h-[32px] rounded-lg border border-[var(--border-subtle)] px-2.5 text-[11px] text-[var(--text-secondary)] cursor-pointer shrink-0"
           >
             Done
           </button>
@@ -537,7 +618,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
 
       {/* Bundle Mode Staging & Drag Strip */}
       {bundleMode && controlsEnabled && bundleItems.length > 0 && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/12 px-3 py-2 text-xs">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/12 px-3 py-2 text-xs">
           <div
             onPointerDown={(e) =>
               onStartDrag(e, {
@@ -548,7 +629,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 totalAmount: bundleTotal,
               })
             }
-            className="touch-none cursor-grab font-mono-tabular font-bold text-[#E6C665] truncate"
+            className="touch-none cursor-grab font-mono-tabular font-bold text-[var(--gold-bright)] truncate"
           >
             Drag Bundle ({formatChips(bundleTotal)})
           </div>
@@ -566,7 +647,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 onStageChips(bundleItems);
                 setBundleMap({});
               }}
-              className="min-h-[34px] rounded-lg bg-[#D4AF37] px-3 text-xs font-bold text-[#0B0D0E] cursor-pointer"
+              className="min-h-[34px] rounded-lg bg-[var(--gold-accent)] px-3 text-xs font-bold text-[var(--accent-ink)] cursor-pointer"
             >
               Stage
             </button>
@@ -582,7 +663,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
               key={preset.label}
               type="button"
               onClick={() => onSetStagedAmount(preset.val)}
-              className="min-h-[34px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--text-secondary)] active:border-[#D4AF37] cursor-pointer"
+              className="min-h-[34px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--text-secondary)] active:border-[var(--gold-accent)] cursor-pointer"
             >
               {preset.label}
             </button>
@@ -593,7 +674,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onManualForcedPost(player.profileId, 'small-blind')}
-                  className="min-h-[34px] rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-2.5 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
+                  className="min-h-[34px] rounded-lg border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/10 px-2.5 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
                 >
                   +SB ({formatChips(game.bettingConfig.smallBlind)})
                 </button>
@@ -602,7 +683,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onManualForcedPost(player.profileId, 'big-blind')}
-                  className="min-h-[34px] rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-2.5 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
+                  className="min-h-[34px] rounded-lg border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/10 px-2.5 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
                 >
                   +BB ({formatChips(game.bettingConfig.bigBlind)})
                 </button>
@@ -611,7 +692,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onManualForcedPost(player.profileId, 'ante')}
-                  className="min-h-[34px] rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-2.5 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
+                  className="min-h-[34px] rounded-lg border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/10 px-2.5 text-xs font-medium text-[var(--gold-accent)] cursor-pointer"
                 >
                   +Ante ({formatChips(game.bettingConfig.ante)})
                 </button>
@@ -647,7 +728,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 disabled={!stagedValidation.valid}
                 data-testid="online-confirm-staged-btn"
                 onClick={onConfirmStaged}
-                className="flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#D4AF37] px-3 text-xs font-bold text-[#0B0D0E] disabled:opacity-45 cursor-pointer"
+                className="luxury-gold-btn flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold disabled:opacity-45 cursor-pointer"
               >
                 <Check className="w-4 h-4 shrink-0" />
                 <span className="truncate">{stagedValidation.label}</span>
@@ -664,7 +745,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
               <button
                 type="button"
                 onClick={() => onQuickAction('check')}
-                className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white active:scale-[0.98] transition-transform whitespace-nowrap cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-700 border border-emerald-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] px-3 text-xs font-bold text-white active:scale-[0.98] transition-transform whitespace-nowrap cursor-pointer"
               >
                 Check
               </button>
@@ -674,7 +755,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
               <button
                 type="button"
                 onClick={() => onQuickAction('call')}
-                className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white active:scale-[0.98] transition-transform whitespace-nowrap cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-700 border border-emerald-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] px-3 text-xs font-bold text-white active:scale-[0.98] transition-transform whitespace-nowrap cursor-pointer"
               >
                 {validLimits.isAllInCall ? 'Call All-In' : `Call ${formatChips(validLimits.callAmount)}`}
               </button>
@@ -686,7 +767,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onQuickAction('bet', validLimits.minBet)}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] px-3 text-xs font-bold text-[#0B0D0E] whitespace-nowrap cursor-pointer"
+                  className="luxury-gold-btn flex-1 min-h-[44px] rounded-xl px-3 text-xs font-bold whitespace-nowrap cursor-pointer"
                 >
                   Bet {formatChips(validLimits.minBet)}
                 </button>
@@ -698,7 +779,7 @@ export const MobileBettingDock: React.FC<MobileBettingDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onQuickAction('raise', validLimits.minRaiseTo)}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] px-3 text-xs font-bold text-[#0B0D0E] whitespace-nowrap cursor-pointer"
+                  className="luxury-gold-btn flex-1 min-h-[44px] rounded-xl px-3 text-xs font-bold whitespace-nowrap cursor-pointer"
                 >
                   Raise {formatChips(validLimits.minRaiseTo)}
                 </button>

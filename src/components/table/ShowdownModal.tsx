@@ -1,17 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Check, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Award, Check, Sparkles, X } from 'lucide-react';
 import {
   computeEqualSplitAmounts,
   PotWinnerSelection,
 } from '../../engine/payoutEngine';
 import { inventoryToItems } from '../../engine/chipInventory';
 import { calculatePotsWithInventory } from '../../engine/potCalculator';
-import { ActiveGame } from '../../types/poker';
+import { ActiveGame, OnlineCardTableView } from '../../types/poker';
 import { formatChips } from '../../utils/format';
+import { CommunityBoard, PlayingCard } from '../ui/PlayingCard';
+import { SelectDropdown } from '../ui/SelectDropdown';
 
 interface ShowdownModalProps {
   open: boolean;
   game: ActiveGame;
+  cardTable?: OnlineCardTableView;
   onConfirmPayouts: (selections: PotWinnerSelection[]) => void;
   onClose: () => void;
 }
@@ -19,6 +22,7 @@ interface ShowdownModalProps {
 export const ShowdownModal: React.FC<ShowdownModalProps> = ({
   open,
   game,
+  cardTable,
   onConfirmPayouts,
   onClose,
 }) => {
@@ -32,19 +36,45 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
 
   const [selections, setSelections] = useState<PotWinnerSelection[]>([]);
   const [error, setError] = useState('');
+  const lastInitKeyRef = useRef<string>('');
+
+  const initKey = useMemo(() => {
+    const potSig = pots.map((p) => `${p.id}:${p.amount}`).join(',');
+    const recSig = cardTable?.recommendedPotWinners
+      ? Object.entries(cardTable.recommendedPotWinners)
+          .map(([k, v]) => `${k}=${v.join('+')}`)
+          .join(';')
+      : '';
+    return `${game.handNumber}|${potSig}|${recSig}`;
+  }, [game.handNumber, pots, cardTable?.recommendedPotWinners]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      lastInitKeyRef.current = '';
+      return;
+    }
+    if (lastInitKeyRef.current === initKey) return;
+    lastInitKeyRef.current = initKey;
     setError('');
     setSelections(
-      pots.map((pot) => ({
-        potId: pot.id,
-        mode: 'equal',
-        winnerIds: pot.eligiblePlayerIds.length === 1 ? [pot.eligiblePlayerIds[0]] : [],
-        customAmounts: {},
-      }))
+      pots.map((pot) => {
+        const recWinners = (cardTable?.recommendedPotWinners?.[pot.id] ?? []).filter((id) =>
+          pot.eligiblePlayerIds.includes(id)
+        );
+        return {
+          potId: pot.id,
+          mode: 'equal',
+          winnerIds:
+            recWinners.length > 0
+              ? recWinners
+              : pot.eligiblePlayerIds.length === 1
+              ? [pot.eligiblePlayerIds[0]]
+              : [],
+          customAmounts: {},
+        };
+      })
     );
-  }, [open, pots]);
+  }, [open, initKey, pots, cardTable?.recommendedPotWinners]);
 
   if (!open) return null;
 
@@ -102,7 +132,7 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
+        className="luxury-card celestial-prism-border w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-2xl border-[var(--gold-accent)]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div className="min-w-0">
@@ -126,6 +156,28 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
+          {cardTable?.mode === 'cards' && (
+            <div className="rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-surface)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--gold-accent)]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Texas Hold&apos;em Showdown</span>
+                </span>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Strongest evaluated hand(s) are pre-selected below. Review or adjust split rules
+                  before confirming payout.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <CommunityBoard
+                  boardCards={cardTable.boardCards}
+                  compact
+                  animate={false}
+                />
+              </div>
+            </div>
+          )}
+
           {game.pendingExcessRefunds.length > 0 && (
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
               Unmatched excess bet refunded automatically:{' '}
@@ -207,7 +259,7 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                         }
                         className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
                           sel.mode === 'equal'
-                            ? 'bg-[#D4AF37] text-[#0B0D0E] font-semibold'
+                            ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-semibold'
                             : 'text-[var(--text-secondary)]'
                         }`}
                       >
@@ -227,7 +279,7 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                         }
                         className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
                           sel.mode === 'custom'
-                            ? 'bg-[#D4AF37] text-[#0B0D0E] font-semibold'
+                            ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-semibold'
                             : 'text-[var(--text-secondary)]'
                         }`}
                       >
@@ -247,13 +299,17 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                       sel.mode === 'equal'
                         ? equalBreakdown[pid] ?? 0
                         : Math.round(sel.customAmounts[pid] ?? 0);
+                    const revealedHole = cardTable?.revealedHoleCards?.[pid];
+                    const evaluatedHand = cardTable?.evaluatedHands?.[pid];
+                    const recList = cardTable?.recommendedPotWinners?.[pot.id] ?? [];
+                    const isRecommended = recList.includes(pid);
 
                     return (
                       <div
                         key={pid}
                         className={`rounded-lg border p-3 transition-colors ${
                           isWinner
-                            ? 'border-[#D4AF37] bg-[#D4AF37]/12'
+                            ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
                         }`}
                       >
@@ -261,27 +317,56 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                           <button
                             type="button"
                             onClick={() => toggleWinner(pot.id, pid)}
-                            className="flex items-center gap-2.5 flex-1 text-left cursor-pointer"
+                            className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
                           >
                             <div
                               className={`w-5 h-5 rounded flex items-center justify-center border shrink-0 ${
                                 isWinner
-                                  ? 'bg-[#D4AF37] border-[#D4AF37] text-[#0B0D0E]'
+                                  ? 'bg-[var(--gold-accent)] border-[var(--gold-accent)] text-[var(--accent-ink)]'
                                   : 'border-[var(--border-subtle)]'
                               }`}
                             >
                               {isWinner && <Check className="w-3.5 h-3.5" />}
                             </div>
-                            <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                              {player.name}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                                  {player.name}
+                                </span>
+                                {isRecommended && (
+                                  <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                                    · {recList.length > 1 ? 'Tie Best' : 'Best Hand'}
+                                  </span>
+                                )}
+                              </div>
+                              {evaluatedHand && (
+                                <span className="block text-[11px] font-medium text-[var(--gold-bright)] truncate">
+                                  {evaluatedHand.detail}
+                                </span>
+                              )}
+                            </div>
                           </button>
 
-                          {isWinner && sel.mode === 'equal' && (
-                            <span className="font-mono-tabular text-sm font-bold text-emerald-500">
-                              +{formatChips(awarded)}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2 shrink-0">
+                            {revealedHole && revealedHole.length > 0 && (
+                              <div className="flex items-center gap-0.5">
+                                {revealedHole.map((card, cIdx) => (
+                                  <PlayingCard
+                                    key={`${card.suit}-${card.rank}-${cIdx}`}
+                                    card={card}
+                                    size="xs"
+                                    highlight={isRecommended}
+                                    animate={false}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                            {isWinner && sel.mode === 'equal' && (
+                              <span className="font-mono-tabular text-sm font-bold text-emerald-500">
+                                +{formatChips(awarded)}
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         {isWinner && sel.mode === 'custom' && (
@@ -316,27 +401,26 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[var(--text-muted)]">Odd chip to:</span>
-                      <select
+                      <SelectDropdown
+                        ariaLabel="Odd chip winner"
                         value={sel.oddChipOrderIds?.[0] ?? ''}
-                        onChange={(e) => {
-                          const chosen = e.target.value;
+                        onChange={(chosen) => {
                           updateSelection(pot.id, (prev) => ({
                             ...prev,
                             oddChipOrderIds: chosen ? [chosen] : undefined,
                           }));
                         }}
-                        className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-[var(--text-primary)]"
-                      >
-                        <option value="">Default (Clockwise)</option>
-                        {sel.winnerIds.map((wid) => {
-                          const wp = game.players.find((p) => p.profileId === wid);
-                          return (
-                            <option key={wid} value={wid}>
-                              {wp?.name}
-                            </option>
-                          );
-                        })}
-                      </select>
+                        options={[
+                          { value: '', label: 'Default (Clockwise)' },
+                          ...sel.winnerIds.map((wid) => {
+                            const wp = game.players.find((p) => p.profileId === wid);
+                            return { value: wid, label: wp?.name ?? wid };
+                          }),
+                        ]}
+                        size="sm"
+                        align="right"
+                        className="min-w-[164px]"
+                      />
                     </div>
                   </div>
                 )}
@@ -375,7 +459,7 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+            className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold cursor-pointer"
           >
             <Award className="w-4 h-4" />
             <span>Confirm &amp; Distribute Payouts</span>

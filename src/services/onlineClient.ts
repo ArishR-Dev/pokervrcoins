@@ -529,6 +529,16 @@ export class OnlineRoomSocket {
       roomCode: room.roomCode,
       roomCodeRevoked: room.roomCodeRevoked,
       boardNote: room.boardNote,
+      cardMode: room.config.cardMode ?? 'coins-only',
+      cardTable: room.cardTable
+        ? {
+            hand: room.cardTable.handNumber,
+            boardLen: room.cardTable.boardCards.length,
+            myLen: room.cardTable.myHoleCards.length,
+            revKeys: Object.keys(room.cardTable.revealedHoleCards).sort().join(','),
+            cnts: room.cardTable.playerCardCounts,
+          }
+        : null,
       pausedReason: room.pausedReason,
       lastActivityAt: room.lastActivityAt,
       presences: room.presences.map((p) => ({

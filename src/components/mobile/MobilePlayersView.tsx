@@ -115,7 +115,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
             setFormError('');
             setAddOpen(true);
           }}
-          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-3.5 py-2 text-xs font-bold text-[#0B0D0E] active:scale-[0.98] transition-transform whitespace-nowrap shrink-0 cursor-pointer"
+          className="luxury-gold-btn min-h-[44px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold active:scale-[0.98] transition-transform whitespace-nowrap shrink-0 cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>Add Player</span>
@@ -129,7 +129,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search players..."
-          className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-10 pr-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#D4AF37]"
+          className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-10 pr-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--gold-accent)]"
         />
       </div>
 
@@ -140,7 +140,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
             return (
               <div
                 key={player.id}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-3"
+                className="luxury-card celestial-prism-border rounded-2xl p-3.5 space-y-3"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -210,7 +210,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
           })}
         </div>
       ) : (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-10 px-4 text-center space-y-2">
+        <div className="luxury-card rounded-2xl py-10 px-4 text-center space-y-2">
           <Plus className="w-8 h-8 mx-auto text-[var(--text-muted)] opacity-60" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             {players.length === 0 ? 'No saved players yet' : 'No players match your search'}
@@ -242,7 +242,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
               }}
               maxLength={28}
               placeholder="e.g. Alex, Jordan, Priya"
-              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
             />
           </div>
 
@@ -257,7 +257,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
                   type="button"
                   onClick={() => setNewColor(color)}
                   className={`w-10 h-10 rounded-full transition-transform cursor-pointer ${
-                    newColor === color ? 'ring-2 ring-[#D4AF37] scale-110' : 'opacity-75'
+                    newColor === color ? 'ring-2 ring-[var(--gold-accent)] scale-110' : 'opacity-75'
                   }`}
                   style={{ backgroundColor: color }}
                   aria-label={`Select color ${color}`}
@@ -270,7 +270,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
 
           <button
             type="submit"
-            className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] px-4 py-3 text-sm font-bold text-[#0B0D0E] cursor-pointer"
+            className="luxury-gold-btn w-full min-h-[48px] rounded-xl px-4 py-3 text-sm font-bold cursor-pointer"
           >
             Save Player
           </button>
@@ -296,7 +296,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
                 if (formError) setFormError('');
               }}
               maxLength={28}
-              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
             />
           </div>
 
@@ -311,7 +311,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
                   type="button"
                   onClick={() => setEditColor(color)}
                   className={`w-10 h-10 rounded-full cursor-pointer ${
-                    editColor === color ? 'ring-2 ring-[#D4AF37] scale-110' : 'opacity-75'
+                    editColor === color ? 'ring-2 ring-[var(--gold-accent)] scale-110' : 'opacity-75'
                   }`}
                   style={{ backgroundColor: color }}
                   aria-label={`Select color ${color}`}
@@ -332,7 +332,7 @@ export const MobilePlayersView: React.FC<MobilePlayersViewProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-[#D4AF37] text-sm font-bold text-[#0B0D0E] cursor-pointer"
+              className="luxury-gold-btn min-h-[46px] rounded-xl text-sm font-bold cursor-pointer"
             >
               Save
             </button>

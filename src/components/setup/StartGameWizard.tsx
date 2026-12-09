@@ -24,7 +24,9 @@ import {
   createEmptyInventory,
 } from '../../engine/chipInventory';
 import { formatChips, generateId, PLAYER_AVATAR_COLORS } from '../../utils/format';
+import { NumberStepperInput } from '../ui/NumberStepperInput';
 import { PokerChip } from '../ui/PokerChip';
+import { SelectDropdown } from '../ui/SelectDropdown';
 
 interface StartGameWizardProps {
   players: PlayerProfile[];
@@ -314,7 +316,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
               }}
               className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                 active
-                  ? 'border-[#D4AF37] bg-[#D4AF37]/12 text-[var(--text-primary)]'
+                  ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12 text-[var(--text-primary)]'
                   : completed
                   ? 'border-emerald-500/40 bg-emerald-500/8 text-[var(--text-secondary)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
@@ -330,7 +332,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
       </div>
 
       {/* Step Content */}
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 space-y-5 sm:space-y-6">
+      <div className="luxury-card celestial-prism-border rounded-xl p-4 sm:p-6 space-y-5 sm:space-y-6">
         {step === 0 && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -364,11 +366,11 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                 }}
                 maxLength={28}
                 placeholder="Add new player right here..."
-                className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-4 py-2 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37]/25 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--gold-accent)]/40 bg-[var(--gold-accent)]/15 px-4 py-2 text-xs font-semibold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/25 cursor-pointer whitespace-nowrap"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Add &amp; Select</span>
@@ -392,8 +394,8 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                       onClick={() => togglePlayer(player.id)}
                       className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         isSelected
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/12'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[#D4AF37]/40'
+                          ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--gold-accent)]/40'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -415,7 +417,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                       <div
                         className={`w-6 h-6 rounded-md flex items-center justify-center border shrink-0 ${
                           isSelected
-                            ? 'bg-[#D4AF37] border-[#D4AF37] text-[#0B0D0E]'
+                            ? 'bg-[var(--gold-accent)] border-[var(--gold-accent)] text-[var(--accent-ink)]'
                             : 'border-[var(--border-subtle)] text-transparent'
                         }`}
                       >
@@ -483,8 +485,8 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                     }}
                     className={`rounded-lg border px-4 py-2 font-mono-tabular text-sm font-semibold transition-colors cursor-pointer ${
                       !customStackMode && startingStack === preset
-                        ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0B0D0E]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[#D4AF37]/50'
+                        ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--gold-accent)]/50'
                     }`}
                   >
                     {formatChips(preset)}
@@ -495,7 +497,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                   onClick={() => setCustomStackMode(true)}
                   className={`rounded-lg border px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
                     customStackMode
-                      ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[var(--gold-accent)]'
+                      ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/15 text-[var(--gold-accent)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                   }`}
                 >
@@ -503,12 +505,13 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                 </button>
               </div>
               {customStackMode && (
-                <input
-                  type="number"
+                <NumberStepperInput
                   min={1}
+                  step={100}
+                  ariaLabel="Custom Starting Stack"
                   value={startingStack}
-                  onChange={(e) => setStartingStack(Math.max(1, Number(e.target.value)))}
-                  className="w-48 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 font-mono-tabular text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                  onChange={(val) => setStartingStack(Math.max(1, val))}
+                  className="w-48"
                 />
               )}
             </div>
@@ -519,63 +522,65 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                   Small Blind
                 </label>
-                <input
-                  type="number"
+                <NumberStepperInput
                   min={0}
+                  step={5}
+                  ariaLabel="Small Blind"
                   value={smallBlind}
-                  onChange={(e) => setSmallBlind(Math.max(0, Number(e.target.value)))}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                  onChange={(val) => setSmallBlind(Math.max(0, val))}
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                   Big Blind
                 </label>
-                <input
-                  type="number"
+                <NumberStepperInput
                   min={0}
+                  step={10}
+                  ariaLabel="Big Blind"
                   value={bigBlind}
-                  onChange={(e) => {
-                    const val = Math.max(0, Number(e.target.value));
-                    setBigBlind(val);
-                    setMinRaiseIncrement(Math.max(1, val));
-                    setFixedBetSmall(Math.max(1, val));
-                    setFixedBetBig(Math.max(1, val * 2));
+                  onChange={(val) => {
+                    const next = Math.max(0, val);
+                    setBigBlind(next);
+                    setMinRaiseIncrement(Math.max(1, next));
+                    setFixedBetSmall(Math.max(1, next));
+                    setFixedBetBig(Math.max(1, next * 2));
                   }}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                   Ante (Optional)
                 </label>
-                <input
-                  type="number"
+                <NumberStepperInput
                   min={0}
+                  step={5}
+                  ariaLabel="Ante"
                   value={ante}
-                  onChange={(e) => setAnte(Math.max(0, Number(e.target.value)))}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                  onChange={(val) => setAnte(Math.max(0, val))}
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                   Vault Bank Reserve
                 </label>
-                <select
+                <SelectDropdown<number>
+                  ariaLabel="Vault Bank Reserve"
                   value={bankReserveMultiplier}
-                  onChange={(e) => setBankReserveMultiplier(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
-                >
-                  <option value={0}>0x (No reserve)</option>
-                  <option value={1}>1x Player Total</option>
-                  <option value={2}>2x Player Total</option>
-                  <option value={4}>4x Player Total</option>
-                </select>
+                  onChange={setBankReserveMultiplier}
+                  options={[
+                    { value: 0, label: '0x (No reserve)' },
+                    { value: 1, label: '1x Player Total' },
+                    { value: 2, label: '2x Player Total' },
+                    { value: 4, label: '4x Player Total' },
+                  ]}
+                  triggerClassName="rounded-lg"
+                />
               </div>
             </div>
 
             {/* Automatic Supply Calculation */}
-            <div className="rounded-lg border border-[#D4AF37]/25 bg-[#D4AF37]/8 p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+            <div className="rounded-lg border border-[var(--gold-accent)]/25 bg-[var(--gold-accent)]/8 p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
               <div>
                 <span className="block text-xs text-[var(--text-secondary)]">Seated Player Chips</span>
                 <span className="font-mono-tabular font-bold text-[var(--text-primary)]">
@@ -671,7 +676,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                 <button
                   type="button"
                   onClick={handleAddDenomination}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Chip</span>
@@ -707,8 +712,8 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                   onClick={() => setBettingFormat(fmt.id)}
                   className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
                     bettingFormat === fmt.id
-                      ? 'border-[#D4AF37] bg-[#D4AF37]/12'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[#D4AF37]/40'
+                      ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--gold-accent)]/40'
                   }`}
                 >
                   <p className="text-sm font-semibold text-[var(--text-primary)]">{fmt.title}</p>
@@ -723,24 +728,24 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                   <label className="block text-xs text-[var(--text-secondary)] mb-1.5">
                     Small Bet (Early Rounds)
                   </label>
-                  <input
-                    type="number"
+                  <NumberStepperInput
                     min={1}
+                    step={5}
+                    ariaLabel="Small Bet"
                     value={fixedBetSmall}
-                    onChange={(e) => setFixedBetSmall(Math.max(1, Number(e.target.value)))}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm"
+                    onChange={(val) => setFixedBetSmall(Math.max(1, val))}
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-[var(--text-secondary)] mb-1.5">
                     Big Bet (Late Rounds)
                   </label>
-                  <input
-                    type="number"
+                  <NumberStepperInput
                     min={1}
+                    step={10}
+                    ariaLabel="Big Bet"
                     value={fixedBetBig}
-                    onChange={(e) => setFixedBetBig(Math.max(1, Number(e.target.value)))}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm"
+                    onChange={(val) => setFixedBetBig(Math.max(1, val))}
                   />
                 </div>
                 <div>
@@ -765,12 +770,12 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                   <label className="block text-xs text-[var(--text-secondary)] mb-1.5">
                     Minimum Raise Increment
                   </label>
-                  <input
-                    type="number"
+                  <NumberStepperInput
                     min={1}
+                    step={5}
+                    ariaLabel="Minimum Raise Increment"
                     value={minRaiseIncrement}
-                    onChange={(e) => setMinRaiseIncrement(Math.max(1, Number(e.target.value)))}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm"
+                    onChange={(val) => setMinRaiseIncrement(Math.max(1, val))}
                   />
                 </div>
                 <div>
@@ -864,7 +869,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                 <button
                   type="button"
                   onClick={handleAddRound}
-                  className="rounded-lg border border-[var(--border-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+                  className="rounded-lg border border-[var(--border-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
                 >
                   Add Round
                 </button>
@@ -986,7 +991,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
                 (step === 2 && !canProceedStep2)
               }
               onClick={() => setStep((s) => Math.min(3, s + 1))}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <span>Next Step</span>
               <ArrowRight className="w-4 h-4" />
@@ -995,7 +1000,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
             <button
               type="button"
               onClick={handleLaunchGame}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer"
+              className="luxury-gold-btn inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>Start Game</span>

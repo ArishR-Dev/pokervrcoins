@@ -16,6 +16,7 @@ import {
 } from '../../engine/playerManagementEngine';
 import { ActiveGame, PlayerProfile } from '../../types/poker';
 import { formatChips, PLAYER_AVATAR_COLORS } from '../../utils/format';
+import { SelectDropdown } from '../ui/SelectDropdown';
 
 interface MidGamePlayersModalProps {
   open: boolean;
@@ -152,11 +153,11 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-xs">
-      <div className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl border border-[#D4AF37]/35 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
+      <div className="luxury-card celestial-prism-border w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl border-[var(--gold-accent)]/35 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-[#D4AF37]" />
+            <Users className="w-5 h-5 text-[var(--gold-accent)]" />
             <div>
               <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
                 Table Seats &amp; Mid-Game Players
@@ -233,7 +234,7 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
                               );
                               setRebuyAmount(game.startingStack);
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/15 px-2.5 py-1.5 text-xs font-semibold text-[#E6C665] hover:bg-[#D4AF37]/25 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/15 px-2.5 py-1.5 text-xs font-semibold text-[var(--gold-bright)] hover:bg-[var(--gold-accent)]/25 cursor-pointer"
                           >
                             <Coins className="w-3.5 h-3.5" />
                             <span>Rebuy</span>
@@ -308,7 +309,7 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
                         />
                         <button
                           type="submit"
-                          className="rounded-lg bg-[#D4AF37] px-3 py-1.5 text-xs font-semibold text-[#0B0D0E] cursor-pointer"
+                          className="luxury-gold-btn rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
                         >
                           Confirm Rebuy
                         </button>
@@ -337,28 +338,33 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
                     <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                       Select Saved Player
                     </label>
-                    <select
+                    <SelectDropdown
+                      ariaLabel="Select Saved Player"
                       value={selectedProfileId}
-                      onChange={(e) => {
-                        setSelectedProfileId(e.target.value);
-                        if (e.target.value) setNewPlayerName('');
+                      onChange={(val) => {
+                        setSelectedProfileId(val);
+                        if (val) setNewPlayerName('');
                       }}
                       disabled={availableSavedPlayers.length === 0 || newPlayerName.trim().length > 0}
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] disabled:opacity-45"
-                    >
-                      {availableSavedPlayers.length === 0 ? (
-                        <option value="">No unseated saved players</option>
-                      ) : (
-                        <>
-                          <option value="">Choose saved player...</option>
-                          {availableSavedPlayers.map((sp) => (
-                            <option key={sp.id} value={sp.id}>
-                              {sp.name}
-                            </option>
-                          ))}
-                        </>
-                      )}
-                    </select>
+                      placeholder={
+                        availableSavedPlayers.length === 0
+                          ? 'No unseated saved players'
+                          : 'Choose saved player...'
+                      }
+                      options={
+                        availableSavedPlayers.length === 0
+                          ? [{ value: '', label: 'No unseated saved players' }]
+                          : [
+                              { value: '', label: 'Choose saved player...' },
+                              ...availableSavedPlayers.map((sp) => ({
+                                value: sp.id,
+                                label: sp.name,
+                              })),
+                            ]
+                      }
+                      size="sm"
+                      triggerClassName="rounded-lg"
+                    />
                   </div>
 
                   <div>
@@ -397,7 +403,7 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
 
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                    className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4" />
                     <span>Seat Player</span>

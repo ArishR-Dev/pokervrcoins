@@ -19,6 +19,26 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('chipora_theme');
+          var root = document.documentElement;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (t === 'light') {
+            root.classList.remove('dark', 'theme-celestial');
+            if (meta) meta.setAttribute('content', '#F3F0E8');
+          } else if (t === 'celestial') {
+            root.classList.add('dark', 'theme-celestial');
+            if (meta) meta.setAttribute('content', '#040509');
+          } else {
+            root.classList.add('dark');
+            root.classList.remove('theme-celestial');
+            if (meta) meta.setAttribute('content', '#0B0D0E');
+          }
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -47,14 +47,14 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       aria-label={title}
     >
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
       <div
-        className={`relative z-10 w-full ${maxHeightClass} flex flex-col rounded-t-3xl border-t border-x border-[#D4AF37]/30 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden`}
+        className={`relative z-10 w-full ${maxHeightClass} flex flex-col rounded-t-3xl border-t border-x border-[var(--gold-accent)]/28 bg-[var(--bg-elevated)] shadow-[0_-20px_50px_rgba(0,0,0,0.75)] overflow-hidden celestial-prism-border`}
       >
         <div className="shrink-0 pt-2.5 pb-1 flex justify-center">
-          <div className="w-10 h-1 rounded-full bg-[var(--text-muted)]/35" />
+          <div className="w-10 h-1 rounded-full bg-[var(--gold-accent)]/30" />
         </div>
 
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 pb-3 pt-1 border-b border-[var(--border-subtle)]">

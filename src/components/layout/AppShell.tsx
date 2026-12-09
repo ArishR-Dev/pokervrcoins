@@ -84,9 +84,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   const isTableView = activeSection === 'table' || activeSection === 'online-table';
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-hidden">
+    <div className="relative z-10 min-h-[100dvh] flex flex-col app-shell-canvas text-[var(--text-primary)] overflow-x-hidden">
       {/* Top Bar: strict 3-zone contract */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md safe-area-top">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-xl shadow-[0_1px_0_rgba(255,255,255,0.03)] safe-area-top">
         <div
           className={`mx-auto max-w-[1440px] flex items-center justify-between gap-4 sm:gap-8 safe-area-x ${
             isTableView ? 'h-12 sm:h-14' : 'h-14 sm:h-16'
@@ -109,11 +109,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <span
                 aria-hidden="true"
-                className="w-6 h-6 rounded-full border border-[#D4AF37]/75 bg-[#0E3F29] flex items-center justify-center font-display text-[11px] font-bold text-[#E6C665] shadow-xs group-hover:border-[#E6C665] transition-colors"
+                className="brand-crest w-6 h-6 rounded-full border flex items-center justify-center font-display text-[11px] font-bold group-hover:border-[var(--gold-bright)] transition-colors"
               >
                 C
               </span>
-              <span className="font-display text-lg sm:text-xl font-bold tracking-[0.2em] text-[var(--gold-accent)]">
+              <span className="font-display text-lg sm:text-xl font-bold tracking-[0.22em] text-[var(--gold-accent)]">
                 CHIPORA
               </span>
             </button>
@@ -135,7 +135,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   onClick={() => handleNav(item.id)}
                   className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
-                      ? 'border-[#D4AF37] text-[var(--text-primary)] font-semibold'
+                      ? 'border-[var(--gold-accent)] text-[var(--text-primary)] font-semibold'
                       : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -162,7 +162,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={primaryCta.action}
-              className="rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="luxury-gold-btn rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               {primaryCta.label}
             </button>
@@ -217,7 +217,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     onClick={() => handleNav(item.id)}
                     className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors text-left cursor-pointer ${
                       isActive
-                        ? 'bg-[#D4AF37]/15 text-[var(--gold-accent)] font-semibold'
+                        ? 'bg-[var(--gold-accent)]/15 text-[var(--gold-accent)] font-semibold'
                         : 'text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--text-primary)]'
                     }`}
                   >

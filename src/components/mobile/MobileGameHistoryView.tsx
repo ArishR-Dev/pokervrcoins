@@ -59,7 +59,7 @@ export const MobileGameHistoryView: React.FC<MobileGameHistoryViewProps> = ({
           onClick={() => setModeFilter('all')}
           className={`min-h-[40px] rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
             modeFilter === 'all'
-              ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+              ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
               : 'text-[var(--text-secondary)]'
           }`}
         >
@@ -70,7 +70,7 @@ export const MobileGameHistoryView: React.FC<MobileGameHistoryViewProps> = ({
           onClick={() => setModeFilter('local')}
           className={`min-h-[40px] rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
             modeFilter === 'local'
-              ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+              ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
               : 'text-[var(--text-secondary)]'
           }`}
         >
@@ -81,7 +81,7 @@ export const MobileGameHistoryView: React.FC<MobileGameHistoryViewProps> = ({
           onClick={() => setModeFilter('online')}
           className={`min-h-[40px] rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
             modeFilter === 'online'
-              ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+              ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
               : 'text-[var(--text-secondary)]'
           }`}
         >
@@ -96,7 +96,7 @@ export const MobileGameHistoryView: React.FC<MobileGameHistoryViewProps> = ({
               key={game.id}
               type="button"
               onClick={() => onSelectGame(game.id)}
-              className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 text-left space-y-2 cursor-pointer"
+              className="luxury-card celestial-prism-border w-full rounded-2xl p-3.5 text-left space-y-2 cursor-pointer"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -132,7 +132,7 @@ export const MobileGameHistoryView: React.FC<MobileGameHistoryViewProps> = ({
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-12 px-4 text-center space-y-2">
+        <div className="luxury-card rounded-2xl py-12 px-4 text-center space-y-2">
           <History className="w-8 h-8 mx-auto text-[var(--text-muted)] opacity-60" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             No completed sessions yet
@@ -209,7 +209,7 @@ export const MobileGameHistoryView: React.FC<MobileGameHistoryViewProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)] truncate">
                             {selected.topWinnerIds.includes(p.profileId) && (
-                              <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                              <Trophy className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0" />
                             )}
                             <span className="truncate">{p.name}</span>
                           </span>

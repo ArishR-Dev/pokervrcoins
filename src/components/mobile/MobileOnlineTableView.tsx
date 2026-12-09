@@ -5,9 +5,12 @@ import {
   Award,
   Coins,
   Copy,
+  Crown,
   Edit3,
+  Eye,
   Flag,
   Globe,
+  Home,
   KeyRound,
   MoreHorizontal,
   PauseCircle,
@@ -32,6 +35,7 @@ import {
 } from '../../types/poker';
 import { formatChips } from '../../utils/format';
 import { ActiveChipDrag, DragChipItem, DropTargetInfo } from '../chips/ChipDragProvider';
+import { CommunityBoard, PlayingCard } from '../ui/PlayingCard';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
 import { MobileBettingDock } from './MobileBettingDock';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -162,6 +166,8 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
   const isBankTargeted = hoveredTarget?.kind === 'bank';
   const isShortLandscape = viewport.isLandscape && viewport.height < 500;
   const isTwoPlayerMode = opponents.length === 1;
+  const isCardMode = (room.config.cardMode ?? 'coins-only') === 'cards';
+  const cardTable = isCardMode ? room.cardTable : undefined;
 
   const renderCenterFelt = () => (
     <div
@@ -169,7 +175,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
       className="relative z-10 flex flex-col items-center text-center w-full min-w-0 space-y-1.5"
     >
       <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E6C665] truncate">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--gold-bright)] truncate">
           {isPaused
             ? 'Paused by Host'
             : game.phase === 'setup-hand'
@@ -192,9 +198,19 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
       </div>
 
       {room.boardNote && (
-        <div className="max-w-full rounded-lg border border-[#D4AF37]/30 bg-black/45 px-2.5 py-0.5 text-[11px] text-[#F5F2EB] truncate">
-          Board: <strong className="text-[#E6C665]">{room.boardNote}</strong>
+        <div className="max-w-full rounded-lg border border-[var(--gold-accent)]/30 bg-black/45 px-2.5 py-0.5 text-[11px] text-[#F5F2EB] truncate">
+          Board: <strong className="text-[var(--gold-bright)]">{room.boardNote}</strong>
         </div>
+      )}
+
+      {/* Texas Hold'em Community Cards */}
+      {isCardMode && (
+        <CommunityBoard
+          boardCards={cardTable?.boardCards ?? []}
+          compact
+          ultraCompact={isShortLandscape || viewport.height < 740}
+          animate={settings.animationsEnabled}
+        />
       )}
 
       {/* Pot Stacks */}
@@ -213,8 +229,8 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
               data-flight-anchor={idx === 0 ? 'main-pot' : `side-pot-${idx}`}
               className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 shadow ${
                 idx === 0
-                  ? 'bg-black/45 border-[#D4AF37]/50'
-                  : 'bg-black/35 border-[#D4AF37]/30'
+                  ? 'bg-black/45 border-[var(--gold-accent)]/50'
+                  : 'bg-black/35 border-[var(--gold-accent)]/30'
               }`}
             >
               <ChipStack
@@ -228,10 +244,10 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 compact
               />
               <div className="text-left">
-                <span className="block text-[9px] uppercase tracking-wider text-[#B8B3A8]">
+                <span className="block text-[9px] uppercase tracking-wider text-slate-300">
                   {pot.name}
                 </span>
-                <span className="font-mono-tabular text-sm font-bold text-[#E6C665]">
+                <span className="font-mono-tabular text-sm font-bold text-[var(--gold-bright)]">
                   {formatChips(pot.amount)}
                 </span>
               </div>
@@ -239,9 +255,9 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
           ))
         ) : (
           <div className="rounded-xl bg-black/35 border border-white/15 px-3 py-1">
-            <span className="text-xs text-[#B8B3A8]">
+            <span className="text-xs text-slate-300">
               Pot:{' '}
-              <strong className="font-mono-tabular text-sm text-[#E6C665]">
+              <strong className="font-mono-tabular text-sm text-[var(--gold-bright)]">
                 {formatChips(totalPot)}
               </strong>
             </span>
@@ -265,16 +281,16 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
               : activeDrag?.sourceKind === 'player' &&
                 activeDrag.sourceId === credentials.playerId &&
                 isMyTurn
-              ? 'border-[#E6C665] bg-black/45 ring-2 ring-[#D4AF37]/30'
-              : 'border-[#D4AF37]/45 bg-black/35'
+              ? 'border-[var(--gold-bright)] bg-black/45 ring-2 ring-[var(--gold-accent)]/30'
+              : 'border-[var(--gold-accent)]/45 bg-black/35'
           }`}
         >
           <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="font-semibold uppercase tracking-wider text-[#E6C665] truncate">
+            <span className="font-semibold uppercase tracking-wider text-[var(--gold-bright)] truncate">
               {isMyTurn ? 'Bet Area · Your Turn' : `Bet Area · ${activePlayer.name}`}
             </span>
             {isMyTurn && (
-              <span className="font-mono-tabular font-bold text-[#E6C665] shrink-0">
+              <span className="font-mono-tabular font-bold text-[var(--gold-bright)] shrink-0">
                 {formatChips(stagedTotal)}
               </span>
             )}
@@ -358,7 +374,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                   disabled={isPaused || actionBusy}
                   data-testid="online-post-blinds-btn"
                   onClick={() => void onDispatchAction({ kind: 'host-post-blinds' })}
-                  className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-[#D4AF37] px-3 text-xs font-bold text-[#0B0D0E] cursor-pointer"
+                  className="luxury-gold-btn min-h-[36px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-bold cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Post Blinds &amp; Start</span>
@@ -386,7 +402,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                   onClick={() =>
                     void onDispatchAction({ kind: 'host-advance-round', forceShowdown: true })
                   }
-                  className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/40 bg-black/35 px-2.5 text-[11px] text-[#E6C665] cursor-pointer"
+                  className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-[var(--gold-accent)]/40 bg-black/35 px-2.5 text-[11px] text-[var(--gold-bright)] cursor-pointer"
                 >
                   <Award className="w-3 h-3" />
                   <span>Showdown</span>
@@ -400,7 +416,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 disabled={isPaused}
                 data-testid="online-award-pots-btn"
                 onClick={onOpenShowdown}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-4 text-xs font-bold text-[#0B0D0E] cursor-pointer"
+                className="luxury-gold-btn min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-4 text-xs font-bold cursor-pointer"
               >
                 <Award className="w-4 h-4" />
                 <span>Select Winner &amp; Award Pot</span>
@@ -413,7 +429,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 disabled={isPaused || actionBusy}
                 data-testid="online-next-hand-btn"
                 onClick={() => void onDispatchAction({ kind: 'host-next-hand' })}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-4 text-xs font-bold text-[#0B0D0E] cursor-pointer"
+                className="luxury-gold-btn min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-4 text-xs font-bold cursor-pointer"
               >
                 <Play className="w-4 h-4" />
                 <span>Start Hand #{game.handNumber + 1}</span>
@@ -422,7 +438,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
           </>
         ) : (
           game.phase !== 'betting' && (
-            <span className="text-[11px] text-[#B8B3A8]">
+            <span className="text-[11px] text-slate-300">
               {game.phase === 'setup-hand'
                 ? `Waiting for ${room.hostName} to start Hand #${game.handNumber}...`
                 : game.phase === 'showdown'
@@ -431,6 +447,23 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
             </span>
           )
         )}
+
+        {isCardMode &&
+          cardTable &&
+          (game.phase === 'showdown' || game.phase === 'hand-complete') &&
+          cardTable.myHoleCards.length === 2 &&
+          !cardTable.revealedHoleCards[credentials.playerId] && (
+            <button
+              type="button"
+              disabled={actionBusy}
+              data-testid="online-reveal-hand-btn"
+              onClick={() => void onDispatchAction({ kind: 'reveal-hand' })}
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--gold-accent)]/45 bg-black/40 px-2.5 text-[11px] font-semibold text-[var(--gold-bright)] cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Show My Cards</span>
+            </button>
+          )}
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-[#E2DFD7]/85 font-mono-tabular">
@@ -453,7 +486,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
   return (
     <div className="space-y-2">
       {/* Slim Mobile Online Table Top Bar */}
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+      <div className="flex items-center justify-between gap-2 rounded-xl luxury-card celestial-prism-border px-2.5 py-1.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -500,7 +533,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]'
             }`}
           >
-            <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Coins className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span>{formatChips(game.bankBalance)}</span>
           </div>
 
@@ -510,7 +543,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
             aria-label="Manage seats"
             className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] cursor-pointer"
           >
-            <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Users className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
           </button>
 
           <button
@@ -519,7 +552,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
             aria-label="Room controls"
             className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] cursor-pointer"
           >
-            <MoreHorizontal className="w-4 h-4 text-[#D4AF37]" />
+            <MoreHorizontal className="w-4 h-4 text-[var(--gold-accent)]" />
           </button>
         </div>
       </div>
@@ -533,7 +566,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
           <button
             type="button"
             onClick={onOpenRecoveryModal}
-            className="min-h-[32px] inline-flex items-center gap-1 rounded-lg bg-[#D4AF37] px-2.5 text-[11px] font-bold text-[#0B0D0E] shrink-0 cursor-pointer"
+            className="luxury-gold-btn min-h-[32px] inline-flex items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold shrink-0 cursor-pointer"
           >
             <KeyRound className="w-3 h-3" />
             <span>Recover</span>
@@ -563,7 +596,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
       {isHost && editingBoardNote && (
         <form
           onSubmit={onSaveBoardNote}
-          className="rounded-xl border border-[#D4AF37]/35 bg-[var(--bg-surface)] p-2.5 flex items-center gap-2"
+          className="rounded-xl border border-[var(--gold-accent)]/35 bg-[var(--bg-surface)] p-2.5 flex items-center gap-2"
         >
           <input
             type="text"
@@ -575,7 +608,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
           />
           <button
             type="submit"
-            className="min-h-[38px] rounded-lg bg-[#D4AF37] px-3 text-xs font-bold text-[#0B0D0E] cursor-pointer shrink-0"
+            className="luxury-gold-btn min-h-[38px] rounded-lg px-3 text-xs font-bold cursor-pointer shrink-0"
           >
             Save
           </button>
@@ -604,6 +637,10 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 bigBlindPlayer?.profileId === opp.profileId ? 'BB' : null,
               ].filter(Boolean);
 
+              const oppRevealed = cardTable?.revealedHoleCards?.[opp.profileId];
+              const oppCardCount = cardTable?.playerCardCounts?.[opp.profileId] ?? 0;
+              const oppEval = cardTable?.evaluatedHands?.[opp.profileId];
+
               return (
                 <button
                   key={opp.profileId}
@@ -620,8 +657,8 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                         ? 'border-emerald-400 bg-emerald-950/50'
                         : 'border-red-400 bg-red-950/45'
                       : isTurn
-                      ? 'border-[#E6C665] bg-[#D4AF37]/12'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                      ? 'border-[var(--gold-hover)] bg-[var(--gold-accent)]/12'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] celestial-prism-border'
                   }`}
                 >
                   <div className="min-w-0">
@@ -633,8 +670,14 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                       <span className="font-display text-sm font-bold text-[var(--text-primary)] truncate">
                         {opp.name}
                       </span>
+                      {opp.profileId === room.hostPlayerId && (
+                        <Crown
+                          className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0"
+                          aria-label="Room host"
+                        />
+                      )}
                       {markers.length > 0 && (
-                        <span className="font-mono-tabular text-[11px] font-bold text-[#D4AF37] shrink-0">
+                        <span className="font-mono-tabular text-[11px] font-bold text-[var(--gold-accent)] shrink-0">
                           · {markers.join('/')}
                         </span>
                       )}
@@ -653,13 +696,32 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                         : isTurn
                         ? 'Acting...'
                         : 'Waiting'}
+                      {oppEval ? ` · ${oppEval.detail}` : ''}
                     </p>
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="block text-[10px] text-[var(--text-muted)]">Stack</span>
-                    <span className="font-mono-tabular text-base font-bold text-[var(--gold-accent)]">
-                      {formatChips(opp.balance)}
-                    </span>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {isCardMode && ((oppRevealed && oppRevealed.length > 0) || oppCardCount > 0) && (
+                      <div className="flex items-center gap-1">
+                        {oppRevealed && oppRevealed.length > 0
+                          ? oppRevealed.map((card, cIdx) => (
+                              <PlayingCard
+                                key={`${card.suit}-${card.rank}-${cIdx}`}
+                                card={card}
+                                size="xs"
+                                animate={settings.animationsEnabled}
+                              />
+                            ))
+                          : Array.from({ length: oppCardCount }).map((_, cIdx) => (
+                              <PlayingCard key={`back-${cIdx}`} faceDown size="xs" animate={false} />
+                            ))}
+                      </div>
+                    )}
+                    <div className="text-right">
+                      <span className="block text-[10px] text-[var(--text-muted)]">Stack</span>
+                      <span className="font-mono-tabular text-base font-bold text-[var(--gold-accent)]">
+                        {formatChips(opp.balance)}
+                      </span>
+                    </div>
                   </div>
                 </button>
               );
@@ -678,6 +740,9 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                   bigBlindPlayer?.profileId === opp.profileId ? 'BB' : null,
                 ].filter(Boolean);
 
+                const oppRevealed = cardTable?.revealedHoleCards?.[opp.profileId];
+                const oppCardCount = cardTable?.playerCardCounts?.[opp.profileId] ?? 0;
+
                 return (
                   <button
                     key={opp.profileId}
@@ -688,13 +753,13 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                     data-chip-drop-kind="player"
                     data-chip-drop-id={opp.profileId}
                     data-chip-drop-label={opp.name}
-                    className={`min-w-[112px] max-w-[144px] shrink-0 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
+                    className={`min-w-[118px] max-w-[148px] shrink-0 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
                       isTargeted
                         ? isHoveredValid
                           ? 'border-emerald-400 bg-emerald-950/50'
                           : 'border-red-400 bg-red-950/45'
                         : isTurn
-                        ? 'border-[#E6C665] bg-[#D4AF37]/12'
+                        ? 'border-[var(--gold-hover)] bg-[var(--gold-accent)]/12'
                         : opp.status === 'folded'
                         ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] opacity-60'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
@@ -710,36 +775,62 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                         <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                           {opp.name}
                         </span>
+                        {opp.profileId === room.hostPlayerId && (
+                          <Crown
+                            className="w-3 h-3 text-[var(--gold-accent)] shrink-0"
+                            aria-label="Room host"
+                          />
+                        )}
                       </span>
                       {markers.length > 0 && (
-                        <span className="font-mono-tabular text-[10px] font-bold text-[#D4AF37] shrink-0">
+                        <span className="font-mono-tabular text-[10px] font-bold text-[var(--gold-accent)] shrink-0">
                           {markers.join('/')}
                         </span>
                       )}
                     </div>
-                    <p className="font-mono-tabular text-xs font-bold text-[var(--text-primary)] mt-1">
-                      {formatChips(opp.balance)}
-                    </p>
-                    <p className="text-[10px] font-mono-tabular text-[var(--text-muted)] truncate">
-                      {opp.status === 'folded'
-                        ? 'Folded'
-                        : opp.status === 'all-in'
-                        ? 'All-In'
-                        : opp.status === 'sitting-out'
-                        ? 'Out'
-                        : opp.currentRoundBet > 0
-                        ? `Bet ${formatChips(opp.currentRoundBet)}`
-                        : 'Ready'}
-                    </p>
+                    <div className="flex items-center justify-between gap-1.5 mt-1">
+                      <div className="min-w-0">
+                        <p className="font-mono-tabular text-xs font-bold text-[var(--text-primary)] truncate">
+                          {formatChips(opp.balance)}
+                        </p>
+                        <p className="text-[10px] font-mono-tabular text-[var(--text-muted)] truncate">
+                          {opp.status === 'folded'
+                            ? 'Folded'
+                            : opp.status === 'all-in'
+                            ? 'All-In'
+                            : opp.status === 'sitting-out'
+                            ? 'Out'
+                            : opp.currentRoundBet > 0
+                            ? `Bet ${formatChips(opp.currentRoundBet)}`
+                            : 'Ready'}
+                        </p>
+                      </div>
+                      {isCardMode && ((oppRevealed && oppRevealed.length > 0) || oppCardCount > 0) && (
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {oppRevealed && oppRevealed.length > 0
+                            ? oppRevealed.map((card, cIdx) => (
+                                <PlayingCard
+                                  key={`${card.suit}-${card.rank}-${cIdx}`}
+                                  card={card}
+                                  size="xs"
+                                  animate={settings.animationsEnabled}
+                                />
+                              ))
+                            : Array.from({ length: oppCardCount }).map((_, cIdx) => (
+                                <PlayingCard key={`back-${cIdx}`} faceDown size="xs" animate={false} />
+                              ))}
+                        </div>
+                      )}
+                    </div>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Emerald Felt Center Pot + Interactive Betting Area */}
+          {/* Felt Center Pot + Interactive Betting Area */}
           <div className="rounded-2xl mahogany-rail p-1.5 shadow-xl">
-            <div className="rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-2.5 py-2.5">
+            <div className="rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-2.5 py-2.5">
               {renderCenterFelt()}
             </div>
           </div>
@@ -764,6 +855,9 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
           disabledReason={isPaused ? 'Table paused by host' : undefined}
           isYou
           isHostBadge={isHost}
+          holeCards={cardTable?.myHoleCards}
+          handStrengthLabel={cardTable?.evaluatedHands?.[myPlayer.profileId]?.detail}
+          canHideOwnCards={Boolean(isCardMode && (cardTable?.myHoleCards.length ?? 0) > 0)}
           activeDrag={activeDrag}
           hoveredTarget={hoveredTarget}
           isHoveredValid={isHoveredValid}
@@ -810,6 +904,40 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
               </div>
             </div>
 
+            {isCardMode &&
+              ((cardTable?.revealedHoleCards?.[inspectPlayer.profileId]?.length ?? 0) > 0 ||
+                (cardTable?.playerCardCounts?.[inspectPlayer.profileId] ?? 0) > 0) && (
+                <div className="rounded-xl border border-[var(--gold-accent)]/30 bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
+                      Hole Cards
+                    </span>
+                    <strong className="text-xs text-[var(--gold-accent)]">
+                      {cardTable?.evaluatedHands?.[inspectPlayer.profileId]?.detail ??
+                        ((cardTable?.revealedHoleCards?.[inspectPlayer.profileId]?.length ?? 0) > 0
+                          ? 'Revealed'
+                          : 'Face-down (Hidden)')}
+                    </strong>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {(cardTable?.revealedHoleCards?.[inspectPlayer.profileId]?.length ?? 0) > 0
+                      ? cardTable!.revealedHoleCards[inspectPlayer.profileId].map((card, cIdx) => (
+                          <PlayingCard
+                            key={`${card.suit}-${card.rank}-${cIdx}`}
+                            card={card}
+                            size="sm"
+                            animate={false}
+                          />
+                        ))
+                      : Array.from({
+                          length: cardTable?.playerCardCounts?.[inspectPlayer.profileId] ?? 0,
+                        }).map((_, cIdx) => (
+                          <PlayingCard key={`back-${cIdx}`} faceDown size="sm" animate={false} />
+                        ))}
+                  </div>
+                </div>
+              )}
+
             {isHost &&
               game.phase === 'setup-hand' &&
               inspectPlayer.status === 'active' &&
@@ -822,7 +950,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                         onManualForcedPost(inspectPlayer.profileId, 'small-blind');
                         setInspectPlayer(null);
                       }}
-                      className="min-h-[42px] rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/15 px-3.5 text-xs font-semibold text-[#E6C665] cursor-pointer"
+                      className="min-h-[42px] rounded-xl border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/15 px-3.5 text-xs font-semibold text-[var(--gold-accent)] cursor-pointer"
                     >
                       Post SB ({formatChips(game.bettingConfig.smallBlind)})
                     </button>
@@ -834,7 +962,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                         onManualForcedPost(inspectPlayer.profileId, 'big-blind');
                         setInspectPlayer(null);
                       }}
-                      className="min-h-[42px] rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/15 px-3.5 text-xs font-semibold text-[#E6C665] cursor-pointer"
+                      className="min-h-[42px] rounded-xl border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/15 px-3.5 text-xs font-semibold text-[var(--gold-accent)] cursor-pointer"
                     >
                       Post BB ({formatChips(game.bettingConfig.bigBlind)})
                     </button>
@@ -873,7 +1001,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
             }}
             className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-primary)] disabled:opacity-45 cursor-pointer"
           >
-            <ArrowLeftRight className="w-4 h-4 text-[#D4AF37]" />
+            <ArrowLeftRight className="w-4 h-4 text-[var(--gold-accent)]" />
             <span>Make Change with Bank</span>
           </button>
 
@@ -885,7 +1013,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
             }}
             className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-primary)] cursor-pointer"
           >
-            <Users className="w-4 h-4 text-[#D4AF37]" />
+            <Users className="w-4 h-4 text-[var(--gold-accent)]" />
             <span>{isHost ? 'Manage Seats, Rebuys & Bank' : 'View Seated Players'}</span>
           </button>
 
@@ -898,7 +1026,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
               }}
               className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-primary)] cursor-pointer"
             >
-              <Copy className="w-4 h-4 text-[#D4AF37]" />
+              <Copy className="w-4 h-4 text-[var(--gold-accent)]" />
               <span>Copy Invite Link{room.roomCode ? ` (Code ${room.roomCode})` : ''}</span>
             </button>
           )}
@@ -913,7 +1041,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 }}
                 className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-primary)] cursor-pointer"
               >
-                <Edit3 className="w-4 h-4 text-[#D4AF37]" />
+                <Edit3 className="w-4 h-4 text-[var(--gold-accent)]" />
                 <span>{editingBoardNote ? 'Hide Board Note' : 'Update Board Note'}</span>
               </button>
 
@@ -933,7 +1061,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                 {isPaused ? (
                   <PlayCircle className="w-4 h-4 text-emerald-400" />
                 ) : (
-                  <PauseCircle className="w-4 h-4 text-[#D4AF37]" />
+                  <PauseCircle className="w-4 h-4 text-[var(--gold-accent)]" />
                 )}
                 <span>{isPaused ? 'Resume Table' : 'Pause Table'}</span>
               </button>
@@ -949,12 +1077,24 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
               }}
               className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-primary)] cursor-pointer"
             >
-              <KeyRound className="w-4 h-4 text-[#D4AF37]" />
+              <KeyRound className="w-4 h-4 text-[var(--gold-accent)]" />
               <span>Claim Host Recovery</span>
             </button>
           )}
 
-          {isHost ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMoreSheetOpen(false);
+              onLeaveToDashboard();
+            }}
+            className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-secondary)] cursor-pointer"
+          >
+            <Home className="w-4 h-4 text-[var(--gold-accent)]" />
+            <span>Return to Dashboard</span>
+          </button>
+
+          {isHost && (
             <button
               type="button"
               data-testid="online-end-session-btn"
@@ -966,17 +1106,6 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
             >
               <Flag className="w-4 h-4" />
               <span>End Online Session</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setMoreSheetOpen(false);
-                onLeaveToDashboard();
-              }}
-              className="w-full min-h-[48px] flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-left text-sm font-medium text-[var(--text-secondary)] cursor-pointer"
-            >
-              <span>Return to Dashboard</span>
             </button>
           )}
         </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import { Check, Crown, Eye, EyeOff, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { BettingActionType, ValidActionLimits } from '../../engine/bettingEngine';
 import {
   computeInventoryTotal,
@@ -8,9 +8,16 @@ import {
   normalizeInventory,
   subtractInventory,
 } from '../../engine/chipInventory';
-import { ActiveGame, AppSettings, ChipDenomination, TablePlayer } from '../../types/poker';
+import {
+  ActiveGame,
+  AppSettings,
+  ChipDenomination,
+  PlayingCard as PlayingCardType,
+  TablePlayer,
+} from '../../types/poker';
 import { formatChips } from '../../utils/format';
 import { ActiveChipDrag, DragChipItem, DropTargetInfo } from '../chips/ChipDragProvider';
+import { PlayingCard } from '../ui/PlayingCard';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
 
 export type PlayerZoneVariant = 'full' | 'seat-active' | 'seat-idle';
@@ -57,6 +64,10 @@ interface PlayerBettingZoneProps {
   onlineConnected?: boolean;
   isYou?: boolean;
   isHostBadge?: boolean;
+  holeCards?: PlayingCardType[];
+  faceDownCount?: number;
+  handStrengthLabel?: string;
+  canHideOwnCards?: boolean;
 }
 
 export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
@@ -93,10 +104,15 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
   onlineConnected = true,
   isYou = false,
   isHostBadge = false,
+  holeCards,
+  faceDownCount = 0,
+  handStrengthLabel,
+  canHideOwnCards = false,
 }) => {
   const [multiplier, setMultiplier] = useState<1 | 2 | 5 | 'all'>(1);
   const [bundleMode, setBundleMode] = useState(false);
   const [bundleMap, setBundleMap] = useState<Record<string, number>>({});
+  const [cardsHidden, setCardsHidden] = useState(false);
 
   useEffect(() => {
     setBundleMap({});
@@ -235,9 +251,9 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
       ? 'border-emerald-400 bg-emerald-950/50 ring-2 ring-emerald-400/60'
       : 'border-red-400 bg-red-950/45 ring-2 ring-red-400/60'
     : canAcceptDrop
-    ? 'border-[#D4AF37] bg-[#D4AF37]/12 ring-1 ring-[#D4AF37]/40'
+    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12 ring-1 ring-[var(--gold-accent)]/40'
     : isTurn && isBettingActive
-    ? 'border-[#E6C665] bg-[var(--bg-surface)] ring-2 ring-[#D4AF37]/50 shadow-xl'
+    ? 'border-[var(--gold-bright)] bg-[var(--bg-surface)] ring-2 ring-[var(--gold-accent)]/50 shadow-xl'
     : player.status === 'folded' || player.status === 'sitting-out'
     ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 opacity-65'
     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/92';
@@ -271,7 +287,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               {player.name}
             </span>
             {isHostBadge && (
-              <span className="text-[9px] font-semibold text-[#D4AF37] shrink-0">★</span>
+              <Crown className="w-3 h-3 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
             )}
             {!onlineConnected && (
               <span className="text-[9px] font-semibold text-amber-400 shrink-0">Offline</span>
@@ -281,7 +297,11 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             {isDealer && (
               <span
                 title="Dealer Button"
-                className="w-4 h-4 rounded-full bg-gradient-to-br from-[#F5DE8C] to-[#A67F1E] text-[#0B0D0E] text-[9px] font-bold flex items-center justify-center shadow"
+                className={`w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shadow ${
+                  settings.theme === 'celestial'
+                    ? 'bg-gradient-to-br from-white via-[#DCE4F0] to-[#94A3B8] text-[#05070B] ring-1 ring-white/60'
+                    : 'bg-gradient-to-br from-[#F5DE8C] to-[#A67F1E] text-[#0B0D0E]'
+                }`}
               >
                 D
               </span>
@@ -343,6 +363,36 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
           )}
         </div>
 
+        {/* Optional Hole Cards Row (Online With Cards mode) */}
+        {((holeCards && holeCards.length > 0) || faceDownCount > 0) && (
+          <div className="flex items-center justify-between gap-1.5 py-0.5">
+            <div className="flex items-center gap-1 shrink-0">
+              {holeCards && holeCards.length > 0
+                ? holeCards.map((card, idx) => (
+                    <PlayingCard
+                      key={`${card.suit}-${card.rank}-${idx}`}
+                      card={card}
+                      size="xs"
+                      animate={settings.animationsEnabled}
+                    />
+                  ))
+                : Array.from({ length: faceDownCount }).map((_, idx) => (
+                    <PlayingCard
+                      key={`back-${idx}`}
+                      faceDown
+                      size="xs"
+                      animate={false}
+                    />
+                  ))}
+            </div>
+            {handStrengthLabel && (
+              <span className="text-[9px] font-semibold text-[var(--gold-bright)] truncate text-right">
+                {handStrengthLabel}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Row 3: Status, Current Bet & Forced Blind/Ante */}
         <div className="pt-0.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-1 text-[10px]">
           <span
@@ -375,8 +425,8 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                 onClick={() => onManualForcedPost(player.profileId, 'small-blind')}
                 className={`text-[9px] rounded border px-1 py-0.5 cursor-pointer ${
                   isSB
-                    ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[var(--gold-accent)] font-semibold'
-                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#D4AF37]'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/20 text-[var(--gold-accent)] font-semibold'
+                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--gold-accent)]'
                 }`}
               >
                 +SB
@@ -388,8 +438,8 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                 onClick={() => onManualForcedPost(player.profileId, 'big-blind')}
                 className={`text-[9px] rounded border px-1 py-0.5 cursor-pointer ${
                   isBB
-                    ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[var(--gold-accent)] font-semibold'
-                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#D4AF37]'
+                    ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/20 text-[var(--gold-accent)] font-semibold'
+                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--gold-accent)]'
                 }`}
               >
                 +BB
@@ -399,7 +449,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               <button
                 type="button"
                 onClick={() => onManualForcedPost(player.profileId, 'ante')}
-                className="text-[9px] rounded border border-[#D4AF37]/40 px-1 py-0.5 text-[var(--gold-accent)] hover:bg-[#D4AF37]/15 cursor-pointer"
+                className="text-[9px] rounded border border-[var(--gold-accent)]/40 px-1 py-0.5 text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/15 cursor-pointer"
               >
                 +Ante
               </button>
@@ -449,9 +499,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               {isYou ? ' (You)' : ''}
             </h2>
             {isHostBadge && (
-              <span className="rounded bg-[#D4AF37]/15 border border-[#D4AF37]/35 px-1 py-0.5 text-[9px] font-semibold text-[#D4AF37] shrink-0">
-                Host
-              </span>
+              <Crown className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
             )}
             {!onlineConnected && (
               <span className="rounded bg-amber-500/15 border border-amber-500/35 px-1 py-0.5 text-[9px] font-semibold text-amber-400 shrink-0">
@@ -461,7 +509,11 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             {isDealer && (
               <span
                 title="Dealer"
-                className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-gradient-to-br from-[#F5DE8C] to-[#A67F1E] text-[#0B0D0E] text-[9px] sm:text-[10px] font-bold flex items-center justify-center shrink-0"
+                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                  settings.theme === 'celestial'
+                    ? 'bg-gradient-to-br from-white via-[#DCE4F0] to-[#94A3B8] text-[#05070B] ring-1 ring-white/60'
+                    : 'bg-gradient-to-br from-[#F5DE8C] to-[#A67F1E] text-[#0B0D0E]'
+                }`}
               >
                 D
               </span>
@@ -539,6 +591,68 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
         </div>
       </div>
 
+      {/* Optional Hole Cards Strip (Online With Cards mode) */}
+      {((holeCards && holeCards.length > 0) || faceDownCount > 0) && (
+        <div
+          data-testid={`player-hole-cards-${player.profileId}`}
+          className={`flex items-center justify-between gap-2 rounded-xl border border-[var(--gold-accent)]/30 bg-black/25 ${
+            isSeatActiveVariant ? 'px-2 py-1' : 'px-2.5 py-1.5'
+          }`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {holeCards && holeCards.length > 0
+                ? cardsHidden
+                  ? holeCards.map((_, idx) => (
+                      <PlayingCard
+                        key={`hidden-${idx}`}
+                        faceDown
+                        size={isSeatActiveVariant || compact ? 'sm' : 'md'}
+                        animate={false}
+                      />
+                    ))
+                  : holeCards.map((card, idx) => (
+                      <PlayingCard
+                        key={`${card.suit}-${card.rank}-${idx}`}
+                        card={card}
+                        size={isSeatActiveVariant || compact ? 'sm' : 'md'}
+                        animate={settings.animationsEnabled}
+                      />
+                    ))
+                : Array.from({ length: faceDownCount }).map((_, idx) => (
+                    <PlayingCard
+                      key={`back-${idx}`}
+                      faceDown
+                      size={isSeatActiveVariant ? 'xs' : 'sm'}
+                      animate={false}
+                    />
+                  ))}
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                {isYou ? 'Your Hand' : 'Cards'}
+              </span>
+              <span className="block text-xs font-semibold text-[var(--gold-bright)] truncate">
+                {cardsHidden
+                  ? 'Hidden (tap eye to peek)'
+                  : handStrengthLabel || (holeCards && holeCards.length > 0 ? 'Dealt' : 'Face-down')}
+              </span>
+            </div>
+          </div>
+          {canHideOwnCards && holeCards && holeCards.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCardsHidden((v) => !v)}
+              title={cardsHidden ? 'Show your hole cards' : 'Hide your hole cards'}
+              aria-label={cardsHidden ? 'Show your hole cards' : 'Hide your hole cards'}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1.5 text-[var(--text-secondary)] hover:border-[var(--gold-accent)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+            >
+              {cardsHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Player's Own Draggable Chip Denominations */}
       <div className={isSeatActiveVariant ? 'space-y-1' : 'space-y-1.5'}>
         <div className="flex flex-wrap items-center justify-between gap-1">
@@ -565,7 +679,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                 }}
                 className={`px-1.5 py-0.5 rounded font-mono-tabular cursor-pointer disabled:opacity-40 ${
                   !bundleMode && multiplier === m
-                    ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+                    ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
@@ -578,7 +692,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               onClick={() => setBundleMode((b) => !b)}
               className={`px-1.5 py-0.5 rounded font-medium cursor-pointer disabled:opacity-40 ${
                 bundleMode
-                  ? 'bg-[#D4AF37] text-[#0B0D0E] font-bold'
+                  ? 'bg-[var(--gold-accent)] text-[var(--accent-ink)] font-bold'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
@@ -672,7 +786,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
         </div>
 
         {multiplier === 'all' && !bundleMode && controlsEnabled && availableItems.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/12 px-2 py-1 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-[var(--gold-accent)]/50 bg-[var(--gold-accent)]/12 px-2 py-1 text-xs">
             <div
               onPointerDown={(e) => startSeatDrag(e, true)}
               className="touch-none cursor-grab active:cursor-grabbing flex items-center gap-1.5 min-w-0 flex-1"
@@ -688,10 +802,10 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                 compact
               />
               <div className="min-w-0">
-                <span className="block font-mono-tabular text-[11px] font-bold text-[#E6C665]">
+                <span className="block font-mono-tabular text-[11px] font-bold text-[var(--gold-bright)]">
                   Drag Entire Stack: {formatChips(effectiveBalance)}
                 </span>
-                <span className="block text-[9px] text-[#E2DFD7] truncate">
+                <span className="block text-[9px] text-[var(--text-secondary)] truncate">
                   {availableItems
                     .map((it) => `${it.count}×${formatChips(it.denomination.value)}`)
                     .join(' · ')}
@@ -701,7 +815,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             <button
               type="button"
               onClick={() => setMultiplier(1)}
-              className="rounded border border-white/20 px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+              className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
             >
               Cancel
             </button>
@@ -709,7 +823,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
         )}
 
         {bundleMode && controlsEnabled && bundleItems.length > 0 && (
-          <div className="flex items-center justify-between gap-1.5 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2 py-1 text-xs">
+          <div className="flex items-center justify-between gap-1.5 rounded-lg border border-[var(--gold-accent)]/40 bg-[var(--gold-accent)]/10 px-2 py-1 text-xs">
             <div
               onPointerDown={(e) =>
                 onStartDrag(e, {
@@ -720,7 +834,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                   totalAmount: bundleTotal,
                 })
               }
-              className="touch-none cursor-grab font-mono-tabular text-[11px] font-bold text-[#E6C665]"
+              className="touch-none cursor-grab font-mono-tabular text-[11px] font-bold text-[var(--gold-bright)]"
             >
               Drag {formatChips(bundleTotal)} Bundle
             </div>
@@ -738,7 +852,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                   onStageChips(bundleItems);
                   setBundleMap({});
                 }}
-                className="rounded bg-[#D4AF37] px-2 py-0.5 text-[10px] font-bold text-[#0B0D0E] cursor-pointer"
+                className="rounded bg-[var(--gold-accent)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-ink)] cursor-pointer"
               >
                 Stage
               </button>
@@ -753,7 +867,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                 key={preset.label}
                 type="button"
                 onClick={() => onSetStagedAmount(preset.val)}
-                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:border-[#D4AF37] hover:text-[var(--text-primary)] cursor-pointer"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:border-[var(--gold-accent)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 {preset.label}
               </button>
@@ -767,7 +881,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               <button
                 type="button"
                 onClick={() => onManualForcedPost(player.profileId, 'small-blind')}
-                className="text-[10px] rounded border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-2 py-0.5 font-medium text-[var(--gold-accent)] hover:bg-[#D4AF37]/20 cursor-pointer"
+                className="text-[10px] rounded border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/10 px-2 py-0.5 font-medium text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/20 cursor-pointer"
               >
                 +SB ({formatChips(game.bettingConfig.smallBlind)})
               </button>
@@ -776,7 +890,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               <button
                 type="button"
                 onClick={() => onManualForcedPost(player.profileId, 'big-blind')}
-                className="text-[10px] rounded border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-2 py-0.5 font-medium text-[var(--gold-accent)] hover:bg-[#D4AF37]/20 cursor-pointer"
+                className="text-[10px] rounded border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/10 px-2 py-0.5 font-medium text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/20 cursor-pointer"
               >
                 +BB ({formatChips(game.bettingConfig.bigBlind)})
               </button>
@@ -785,7 +899,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               <button
                 type="button"
                 onClick={() => onManualForcedPost(player.profileId, 'ante')}
-                className="text-[10px] rounded border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-2 py-0.5 font-medium text-[var(--gold-accent)] hover:bg-[#D4AF37]/20 cursor-pointer"
+                className="text-[10px] rounded border border-[var(--gold-accent)]/45 bg-[var(--gold-accent)]/10 px-2 py-0.5 font-medium text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/20 cursor-pointer"
               >
                 +Ante ({formatChips(game.bettingConfig.ante)})
               </button>
@@ -826,7 +940,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               <button
                 type="button"
                 onClick={() => onQuickAction('bet', validLimits.minBet)}
-                className={`flex-1 min-w-[74px] rounded-lg bg-[#D4AF37] font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer ${
+                className={`luxury-gold-btn flex-1 min-w-[74px] rounded-lg font-bold cursor-pointer ${
                   isSeatActiveVariant ? 'px-2 py-1.5 text-[11px]' : 'px-2.5 py-2 text-xs'
                 }`}
               >
@@ -838,7 +952,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
               <button
                 type="button"
                 onClick={() => onQuickAction('raise', validLimits.minRaiseTo)}
-                className={`flex-1 min-w-[82px] rounded-lg bg-[#D4AF37] font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer ${
+                className={`luxury-gold-btn flex-1 min-w-[82px] rounded-lg font-bold cursor-pointer ${
                   isSeatActiveVariant ? 'px-2 py-1.5 text-[11px]' : 'px-2.5 py-2 text-xs'
                 }`}
               >
@@ -873,7 +987,7 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
                   disabled={!stagedValidation.valid}
                   data-testid="online-confirm-staged-btn"
                   onClick={onConfirmStaged}
-                  className={`flex-1 min-w-[88px] inline-flex items-center justify-center gap-1 rounded-lg bg-[#D4AF37] font-bold text-[#0B0D0E] hover:bg-[#E6C665] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                  className={`luxury-gold-btn flex-1 min-w-[88px] inline-flex items-center justify-center gap-1 rounded-lg font-bold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                     isSeatActiveVariant ? 'px-2 py-1.5 text-[11px]' : 'px-2.5 py-2 text-xs'
                   }`}
                 >

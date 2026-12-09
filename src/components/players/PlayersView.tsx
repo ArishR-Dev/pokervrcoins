@@ -108,7 +108,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter players..."
-            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#D4AF37]"
+            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--gold-accent)]"
           />
         </div>
       </div>
@@ -116,7 +116,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       {/* Add Player Form */}
       <form
         onSubmit={handleCreate}
-        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+        className="luxury-card celestial-prism-border rounded-xl p-5"
       >
         <div className="flex flex-col md:flex-row md:items-end gap-4">
           <div className="flex-1">
@@ -132,7 +132,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               }}
               maxLength={28}
               placeholder="e.g. Alex, Jordan, Priya"
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
             />
           </div>
 
@@ -147,7 +147,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                   type="button"
                   onClick={() => setNewColor(color)}
                   className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
-                    newColor === color ? 'ring-2 ring-[#D4AF37] scale-110' : 'opacity-75 hover:opacity-100'
+                    newColor === color ? 'ring-2 ring-[var(--gold-accent)] scale-110' : 'opacity-75 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: color }}
                   aria-label={`Select color ${color}`}
@@ -158,7 +158,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer whitespace-nowrap"
+            className="luxury-gold-btn inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
           >
             <UserPlus className="w-4 h-4" />
             <span>Add Player</span>
@@ -175,7 +175,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             return (
               <div
                 key={player.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4"
+                className="luxury-card celestial-prism-border rounded-xl p-5 flex flex-col justify-between gap-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -259,7 +259,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           })}
         </div>
       ) : (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-12 px-6 text-center space-y-2">
+        <div className="luxury-card rounded-xl py-12 px-6 text-center space-y-2">
           <Plus className="w-8 h-8 mx-auto text-[var(--text-muted)] opacity-60" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             {players.length === 0 ? 'No saved players yet' : 'No players match your filter'}
@@ -275,7 +275,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
           <form
             onSubmit={saveEdit}
-            className="w-full max-w-md rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-4"
+            className="luxury-card celestial-prism-border w-full max-w-md rounded-xl border-[var(--gold-accent)]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -298,7 +298,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 maxLength={28}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--gold-accent)]"
               />
             </div>
             <div>
@@ -312,7 +312,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                     type="button"
                     onClick={() => setEditColor(color)}
                     className={`w-6 h-6 rounded-full cursor-pointer ${
-                      editColor === color ? 'ring-2 ring-[#D4AF37] scale-110' : 'opacity-75'
+                      editColor === color ? 'ring-2 ring-[var(--gold-accent)] scale-110' : 'opacity-75'
                     }`}
                     style={{ backgroundColor: color }}
                   />
@@ -329,7 +329,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-[#D4AF37] px-4 py-2 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                className="luxury-gold-btn rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer"
               >
                 Save Changes
               </button>
@@ -341,7 +341,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       {/* Player History Modal */}
       {historyPlayer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-xl border border-[#D4AF37]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+          <div className="luxury-card celestial-prism-border w-full max-w-lg rounded-xl border-[var(--gold-accent)]/30 bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">

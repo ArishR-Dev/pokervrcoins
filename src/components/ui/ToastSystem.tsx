@@ -244,7 +244,7 @@ const InactivityWarningToastCard: React.FC<{
           <button
             type="button"
             onClick={data.onContinue}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3.5 py-1.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer shadow-xs"
+            className="luxury-gold-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer shadow-xs"
           >
             <PlayCircle className="w-3.5 h-3.5" />
             <span>Continue Session</span>

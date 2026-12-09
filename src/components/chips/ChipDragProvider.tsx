@@ -253,16 +253,34 @@ export const ChipDragProvider: React.FC<{
     };
   }, [Boolean(activeDrag)]);
 
-  // Flatten up to 6 chips for visual stack preview under pointer
+  // Flatten up to 6 representative chips for visual stack preview under pointer (highest-value denominations first)
   const previewChips: ChipDenomination[] = [];
   let totalDraggedCount = 0;
+  const sortedItemsDesc = activeDrag
+    ? [...activeDrag.items].sort((a, b) => b.denomination.value - a.denomination.value)
+    : [];
   if (activeDrag) {
-    for (const item of activeDrag.items) {
+    const remaining = sortedItemsDesc.map((item) => {
       totalDraggedCount += item.count;
-      for (let i = 0; i < item.count && previewChips.length < 6; i++) {
-        previewChips.push(item.denomination);
+      return { denomination: item.denomination, left: item.count };
+    });
+    // Pass 1: take 1 chip of each denomination present, highest value first, so every major denom is visible
+    for (const entry of remaining) {
+      if (previewChips.length >= 6) break;
+      if (entry.left > 0) {
+        previewChips.push(entry.denomination);
+        entry.left -= 1;
       }
     }
+    // Pass 2: fill any remaining slots up to 6 with highest-denomination chips first
+    for (const entry of remaining) {
+      while (entry.left > 0 && previewChips.length < 6) {
+        previewChips.push(entry.denomination);
+        entry.left -= 1;
+      }
+    }
+    // Order ascending so the highest-value chip renders on top (rightmost with highest z-index)
+    previewChips.sort((a, b) => a.value - b.value);
   }
 
   const isTouchDrag = activeDrag?.pointerType === 'touch';
@@ -320,10 +338,10 @@ export const ChipDragProvider: React.FC<{
                 ? isHoveredValid
                   ? 'border-emerald-400 bg-[#0D2117]/95 text-emerald-100'
                   : 'border-red-400 bg-[#261113]/95 text-red-200'
-                : 'border-[#D4AF37]/60 bg-[#121619]/95 text-[#F5F2EB]'
+                : 'border-[var(--gold-accent)]/60 bg-[var(--bg-elevated)]/95 text-[var(--text-primary)]'
             }`}
           >
-            <div className="font-mono-tabular text-xs font-bold text-[#E6C665]">
+            <div className="font-mono-tabular text-xs font-bold text-[var(--gold-bright)]">
               {activeDrag.isFullStack ? 'Entire Stack · ' : ''}
               {formatChips(activeDrag.totalAmount)} chips{' '}
               <span className="text-[10px] font-normal text-[#B8B3A8]">

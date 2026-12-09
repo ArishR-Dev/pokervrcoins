@@ -7,6 +7,7 @@ import {
   Copy,
   Crown,
   Edit3,
+  Eye,
   Flag,
   Globe,
   KeyRound,
@@ -56,10 +57,13 @@ import {
   TablePlayer,
 } from '../../types/poker';
 import { formatChips, generateId } from '../../utils/format';
+import { soundEngine } from '../../utils/sound';
 import { SeatRotationDeg, TableEdge } from '../../utils/seatLayout';
 import { ActiveChipDrag, DragChipItem, DropTargetInfo, useChipDrag } from '../chips/ChipDragProvider';
 import { ConfirmDialog, ToastPayload, ToastType } from '../ui/ConfirmDialog';
+import { CommunityBoard } from '../ui/PlayingCard';
 import { ChipStack, PokerChip } from '../ui/PokerChip';
+import { SelectDropdown } from '../ui/SelectDropdown';
 import { MakeChangeModal } from './../table/MakeChangeModal';
 import { PlayerBettingZone } from './../table/PlayerBettingZone';
 import { RotatedSeatFrame } from './../table/RotatedSeatFrame';
@@ -201,6 +205,8 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
   const myPlayerId = credentials.playerId;
   const isHost = room.hostPlayerId === myPlayerId;
   const isPaused = room.status === 'paused';
+  const isCardMode = (room.config.cardMode ?? 'coins-only') === 'cards';
+  const cardTable = isCardMode ? room.cardTable : undefined;
 
   const sortedPlayers = useMemo(
     () => (game ? getSortedSeatedPlayers(game.players) : []),
@@ -328,6 +334,37 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
     }
   }, [game?.phase, isHost]);
 
+  // Play crisp card deal audio when hole cards or community board cards advance
+  const prevCardCountsRef = useRef<{ hand: number; hole: number; board: number }>({
+    hand: game?.handNumber ?? 0,
+    hole: cardTable?.myHoleCards.length ?? 0,
+    board: cardTable?.boardCards.length ?? 0,
+  });
+
+  useEffect(() => {
+    if (!isCardMode || !cardTable) return;
+    const handNum = game?.handNumber ?? 0;
+    const holeCount = cardTable.myHoleCards.length;
+    const boardCount = cardTable.boardCards.length;
+    const prev = prevCardCountsRef.current;
+
+    if (
+      settings.soundEnabled &&
+      (handNum !== prev.hand
+        ? holeCount > 0 || boardCount > 0
+        : holeCount > prev.hole || boardCount > prev.board)
+    ) {
+      soundEngine.play('card-deal');
+    }
+
+    prevCardCountsRef.current = { hand: handNum, hole: holeCount, board: boardCount };
+  }, [
+    isCardMode,
+    cardTable,
+    game?.handNumber,
+    settings.soundEnabled,
+  ]);
+
   const enqueueFlightPoints = useCallback(
     (
       fromPt: { x: number; y: number },
@@ -340,7 +377,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
       if (!settings.animationsEnabled || amount <= 0 || !game) return;
       const visualChips =
         explicitChips && explicitChips.length > 0
-          ? explicitChips.slice(0, 4)
+          ? [...explicitChips].sort((a, b) => b.value - a.value).slice(0, 4).reverse()
           : inventoryToItems(
               decomposeAmountToInventory(amount, game.denominations),
               game.denominations
@@ -606,12 +643,23 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         return [...prev, ...pushed];
       });
       const flightChips: ChipDenomination[] = [];
-      for (const it of items) {
-        for (let i = 0; i < it.count && flightChips.length < 4; i++) {
+      const sortedItemsDesc = [...items].sort(
+        (a, b) => b.denomination.value - a.denomination.value
+      );
+      let stagedCount = 0;
+      for (const it of sortedItemsDesc) {
+        stagedCount += it.count;
+        if (flightChips.length < 4 && it.count > 0) {
           flightChips.push(it.denomination);
         }
       }
-      launchAnchorFlight(`player-${myPlayer.profileId}`, 'betting-area', incomingTotal, flightChips);
+      soundEngine.play(stagedCount > 1 ? 'chip-stack' : 'chip');
+      launchAnchorFlight(
+        `player-${myPlayer.profileId}`,
+        'betting-area',
+        incomingTotal,
+        flightChips.reverse()
+      );
     },
     [game, myPlayer, isMyTurn, stagedTotal, myAvailableInv, onNotify, launchAnchorFlight]
   );
@@ -664,12 +712,17 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
       }
       const map: Record<string, number> = {};
       const hist: string[] = [];
+      let totalCount = 0;
       for (const it of selected.items) {
         map[it.denomination.id] = it.count;
+        totalCount += it.count;
         for (let i = 0; i < it.count; i++) hist.push(it.denomination.id);
       }
       setStagedChips(map);
       setStagedHistory(hist);
+      if (totalCount > 0) {
+        soundEngine.play(totalCount > 1 ? 'chip-stack' : 'chip');
+      }
     },
     [game, myPlayer, myPlayerInv, onNotify]
   );
@@ -1049,6 +1102,24 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           onlineConnected={presence ? presence.connected : true}
           isYou={isMe}
           isHostBadge={player.profileId === room.hostPlayerId}
+          holeCards={
+            cardTable
+              ? isMe
+                ? cardTable.myHoleCards
+                : cardTable.revealedHoleCards[player.profileId]
+              : undefined
+          }
+          faceDownCount={
+            cardTable && !isMe && !cardTable.revealedHoleCards[player.profileId]
+              ? cardTable.playerCardCounts[player.profileId] ?? 0
+              : 0
+          }
+          handStrengthLabel={
+            cardTable?.evaluatedHands?.[player.profileId]?.detail
+          }
+          canHideOwnCards={Boolean(
+            isCardMode && isMe && (cardTable?.myHoleCards.length ?? 0) > 0
+          )}
           activeDrag={activeDrag}
           hoveredTarget={hoveredTarget}
           isHoveredValid={isHoveredValid}
@@ -1087,7 +1158,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         }`}
       >
         <div className="flex flex-wrap items-center justify-center gap-2 max-w-full">
-          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E6C665] truncate">
+          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--gold-bright)] truncate">
             {isPaused
               ? 'Table Paused by Host'
               : game.phase === 'setup-hand'
@@ -1103,7 +1174,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
               className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                 isMyTurn
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                  : 'bg-black/40 text-[#E2DFD7] border border-white/15'
+                  : 'bg-black/40 text-slate-200 border border-white/15'
               }`}
             >
               {isMyTurn ? 'Your Turn' : `${activePlayer.name}'s Turn`}
@@ -1113,9 +1184,19 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
 
         {/* Physical Board Reminder Note */}
         {room.boardNote && (
-          <div className="max-w-full rounded-lg border border-[#D4AF37]/30 bg-black/45 px-2.5 py-1 text-[11px] text-[#F5F2EB] truncate">
-            Board: <strong className="text-[#E6C665]">{room.boardNote}</strong>
+          <div className="max-w-full rounded-lg border border-[var(--gold-accent)]/30 bg-black/45 px-2.5 py-1 text-[11px] text-slate-100 truncate">
+            Board: <strong className="text-[var(--gold-bright)]">{room.boardNote}</strong>
           </div>
+        )}
+
+        {/* Shared Texas Hold'em Community Cards (Online With Cards mode) */}
+        {isCardMode && (
+          <CommunityBoard
+            boardCards={cardTable?.boardCards ?? []}
+            compact={compact}
+            ultraCompact={ultraCompact}
+            animate={settings.animationsEnabled}
+          />
         )}
 
         {/* Pot Stacks */}
@@ -1140,8 +1221,8 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                     : 'px-3.5 py-2.5 rounded-2xl shadow-xl'
                 } ${
                   idx === 0
-                    ? 'bg-black/45 border-[#D4AF37]/50'
-                    : 'bg-black/35 border-[#D4AF37]/30'
+                    ? 'bg-black/45 border-[var(--gold-accent)]/50'
+                    : 'bg-black/35 border-[var(--gold-accent)]/30'
                 }`}
               >
                 <ChipStack
@@ -1157,11 +1238,11 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                   compact={compact || ultraCompact}
                 />
                 <div className="text-left">
-                  <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-[#B8B3A8]">
+                  <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-300">
                     {pot.name}
                   </span>
                   <span
-                    className={`font-mono-tabular font-bold text-[#E6C665] ${
+                    className={`font-mono-tabular font-bold text-[var(--gold-bright)] ${
                       compact ? 'text-sm' : 'text-base'
                     }`}
                   >
@@ -1172,9 +1253,9 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
             ))
           ) : (
             <div className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-1.5">
-              <span className="text-xs text-[#B8B3A8]">
+              <span className="text-xs text-slate-300">
                 Pot:{' '}
-                <strong className="font-mono-tabular text-sm text-[#E6C665]">
+                <strong className="font-mono-tabular text-sm text-[var(--gold-bright)]">
                   {formatChips(totalPot)}
                 </strong>
               </span>
@@ -1198,19 +1279,19 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                   ? 'border-emerald-400 bg-emerald-950/60 ring-4 ring-emerald-400/25 scale-[1.02]'
                   : 'border-red-400 bg-red-950/50'
                 : activeDrag?.sourceKind === 'player' && activeDrag.sourceId === myPlayerId && isMyTurn
-                ? 'border-[#E6C665] bg-black/45 ring-2 ring-[#D4AF37]/30'
-                : 'border-[#D4AF37]/45 bg-black/35'
+                ? 'border-[var(--gold-bright)] bg-black/45 ring-2 ring-[var(--gold-accent)]/30'
+                : 'border-[var(--gold-accent)]/45 bg-black/35'
             }`}
           >
             <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-[11px] mb-1">
-              <span className="font-semibold uppercase tracking-wider text-[#E6C665] truncate">
+              <span className="font-semibold uppercase tracking-wider text-[var(--gold-bright)] truncate">
                 {isMyTurn
                   ? 'Betting Area · Your Turn'
                   : `Betting Area · Waiting on ${activePlayer.name}`}
               </span>
               {isMyTurn && (
-                <span className="font-mono-tabular text-[#F5F2EB] shrink-0">
-                  <strong className="text-[#E6C665]">{formatChips(stagedTotal)}</strong>
+                <span className="font-mono-tabular text-slate-100 shrink-0">
+                  <strong className="text-[var(--gold-bright)]">{formatChips(stagedTotal)}</strong>
                 </span>
               )}
             </div>
@@ -1256,7 +1337,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                             </div>
                           ))}
                         </div>
-                        <span className="font-mono-tabular text-[10px] text-[#E2DFD7]">
+                        <span className="font-mono-tabular text-[10px] text-slate-200">
                           {item.count}×{formatChips(item.denomination.value)}
                         </span>
                       </div>
@@ -1264,12 +1345,12 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                   </div>
                 </div>
               ) : (
-                <p className="text-[11px] text-[#B8B3A8] py-0.5">
+                <p className="text-[11px] text-slate-300 py-0.5">
                   Drag your chips here to bet or raise
                 </p>
               )
             ) : (
-              <p className="text-[11px] text-[#B8B3A8] py-0.5">
+              <p className="text-[11px] text-slate-300 py-0.5">
                 {activePlayer.name} is deciding...
               </p>
             )}
@@ -1287,7 +1368,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                       type="button"
                       disabled={isPaused || actionBusy}
                       onClick={() => void dispatchAction({ kind: 'host-start-betting' })}
-                      className="rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-[#E2DFD7] hover:border-[#D4AF37] cursor-pointer"
+                      className="rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-[var(--gold-accent)] cursor-pointer"
                     >
                       No Blinds
                     </button>
@@ -1296,7 +1377,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                       disabled={isPaused || actionBusy}
                       data-testid="online-post-blinds-btn"
                       onClick={() => void dispatchAction({ kind: 'host-post-blinds' })}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3 py-1.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg luxury-gold-btn px-3 py-1.5 text-xs font-bold cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Post Blinds &amp; Start</span>
@@ -1312,7 +1393,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                       onClick={() =>
                         void dispatchAction({ kind: 'host-advance-round', forceShowdown: false })
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-[#E2DFD7] hover:border-[#D4AF37] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] text-slate-200 hover:border-[var(--gold-accent)] cursor-pointer"
                     >
                       <SkipForward className="w-3 h-3" />
                       <span>Next Round</span>
@@ -1324,7 +1405,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                       onClick={() =>
                         void dispatchAction({ kind: 'host-advance-round', forceShowdown: true })
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-[#D4AF37]/40 bg-black/35 px-2.5 py-1 text-[11px] text-[#E6C665] hover:bg-[#D4AF37]/15 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--gold-accent)]/40 bg-black/35 px-2.5 py-1 text-[11px] text-[var(--gold-bright)] hover:bg-[var(--gold-accent)]/15 cursor-pointer"
                     >
                       <Award className="w-3 h-3" />
                       <span>Showdown</span>
@@ -1338,7 +1419,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                     disabled={isPaused}
                     data-testid="online-award-pots-btn"
                     onClick={() => setShowdownOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-1.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg luxury-gold-btn px-4 py-1.5 text-xs font-bold cursor-pointer"
                   >
                     <Award className="w-4 h-4" />
                     <span>Select Winner &amp; Award Pot</span>
@@ -1351,7 +1432,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                     disabled={isPaused || actionBusy}
                     data-testid="online-next-hand-btn"
                     onClick={() => void dispatchAction({ kind: 'host-next-hand' })}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 py-1.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg luxury-gold-btn px-4 py-1.5 text-xs font-bold cursor-pointer"
                   >
                     <Play className="w-4 h-4" />
                     <span>Start Hand #{game.handNumber + 1}</span>
@@ -1359,7 +1440,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                 )}
               </>
             ) : (
-              <span className="text-[11px] text-[#B8B3A8]">
+              <span className="text-[11px] text-slate-300">
                 {game.phase === 'setup-hand'
                   ? `Waiting for ${room.hostName} to deal Hand #${game.handNumber}...`
                   : game.phase === 'showdown'
@@ -1369,11 +1450,27 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                   : null}
               </span>
             )}
+            {isCardMode &&
+              cardTable &&
+              (game.phase === 'showdown' || game.phase === 'hand-complete') &&
+              cardTable.myHoleCards.length === 2 &&
+              !cardTable.revealedHoleCards[myPlayerId] && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  data-testid="online-reveal-hand-btn"
+                  onClick={() => void dispatchAction({ kind: 'reveal-hand' })}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--gold-accent)]/45 bg-black/40 px-2.5 py-1.5 text-[11px] font-semibold text-[var(--gold-bright)] hover:bg-[var(--gold-accent)]/15 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Show My Cards</span>
+                </button>
+              )}
           </div>
         )}
 
         <div
-          className={`flex flex-wrap items-center justify-center gap-2 text-[#E2DFD7]/85 font-mono-tabular bg-black/30 rounded-lg border border-white/10 ${
+          className={`flex flex-wrap items-center justify-center gap-2 text-slate-200/90 font-mono-tabular bg-black/30 rounded-lg border border-white/10 ${
             compact ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs'
           }`}
         >
@@ -1397,7 +1494,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
   const renderSharedControlsBar = () => (
     <section
       data-shared-table-element="host-controls"
-      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4 shadow-lg"
+      className="luxury-card celestial-prism-border rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4 shadow-lg"
     >
       {game.phase === 'setup-hand' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1407,7 +1504,9 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
               {isHost
-                ? 'Deal physical cards at the table, then post blinds & antes to open betting.'
+                ? isCardMode
+                  ? 'Post blinds & antes (or start without blinds) to deal hole cards and open betting.'
+                  : 'Deal physical cards at the table, then post blinds & antes to open betting.'
                 : `Waiting for ${room.hostName} to post blinds and start Hand #${game.handNumber}.`}
             </p>
           </div>
@@ -1426,7 +1525,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                 disabled={isPaused || actionBusy}
                 data-testid="online-post-blinds-btn"
                 onClick={() => void dispatchAction({ kind: 'host-post-blinds' })}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg luxury-gold-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold cursor-pointer"
               >
                 <Play className="w-4 h-4" />
                 <span>Post Blinds &amp; Start Betting</span>
@@ -1473,7 +1572,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                 onClick={() =>
                   void dispatchAction({ kind: 'host-advance-round', forceShowdown: true })
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/40 px-3 py-1.5 text-xs font-medium text-[var(--gold-accent)] hover:bg-[#D4AF37]/10 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold-accent)]/40 px-3 py-1.5 text-xs font-medium text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/10 cursor-pointer"
               >
                 <Award className="w-3.5 h-3.5" />
                 <span>Go to Showdown</span>
@@ -1491,22 +1590,41 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
               {isHost
-                ? 'Verify physical cards with players, then select winner(s) to award virtual pots.'
+                ? isCardMode
+                  ? 'Review revealed Texas Hold\'em hands and confirm winner(s) to award virtual pots.'
+                  : 'Verify physical cards with players, then select winner(s) to award virtual pots.'
                 : `Waiting for ${room.hostName} to confirm showdown winner(s) and award pots.`}
             </p>
           </div>
-          {isHost && (
-            <button
-              type="button"
-              disabled={isPaused}
-              data-testid="online-award-pots-btn"
-              onClick={() => setShowdownOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs sm:text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
-            >
-              <Award className="w-4 h-4" />
-              <span>Select Winners &amp; Award Pots</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isCardMode &&
+              cardTable &&
+              cardTable.myHoleCards.length === 2 &&
+              !cardTable.revealedHoleCards[myPlayerId] && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  data-testid="online-reveal-hand-btn"
+                  onClick={() => void dispatchAction({ kind: 'reveal-hand' })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold-accent)]/45 px-3 py-2 text-xs font-semibold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/10 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Show My Cards</span>
+                </button>
+              )}
+            {isHost && (
+              <button
+                type="button"
+                disabled={isPaused}
+                data-testid="online-award-pots-btn"
+                onClick={() => setShowdownOpen(true)}
+                className="inline-flex items-center gap-2 rounded-lg luxury-gold-btn px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                <Award className="w-4 h-4" />
+                <span>Select Winners &amp; Award Pots</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -1522,18 +1640,35 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                 .join(' · ') || 'Pots distributed.'}
             </p>
           </div>
-          {isHost && (
-            <button
-              type="button"
-              disabled={isPaused || actionBusy}
-              data-testid="online-next-hand-btn"
-              onClick={() => void dispatchAction({ kind: 'host-next-hand' })}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs sm:text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
-            >
-              <Play className="w-4 h-4" />
-              <span>Start Next Hand (#{game.handNumber + 1})</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isCardMode &&
+              cardTable &&
+              cardTable.myHoleCards.length === 2 &&
+              !cardTable.revealedHoleCards[myPlayerId] && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  data-testid="online-reveal-hand-btn"
+                  onClick={() => void dispatchAction({ kind: 'reveal-hand' })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold-accent)]/45 px-3 py-2 text-xs font-semibold text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/10 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Show My Cards</span>
+                </button>
+              )}
+            {isHost && (
+              <button
+                type="button"
+                disabled={isPaused || actionBusy}
+                data-testid="online-next-hand-btn"
+                onClick={() => void dispatchAction({ kind: 'host-next-hand' })}
+                className="inline-flex items-center gap-2 rounded-lg luxury-gold-btn px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                <Play className="w-4 h-4" />
+                <span>Start Next Hand (#{game.handNumber + 1})</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </section>
@@ -1568,6 +1703,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         <ShowdownModal
           open={showdownOpen}
           game={game}
+          cardTable={cardTable}
           onConfirmPayouts={(sel) => {
             void handleShowdownConfirm(sel);
           }}
@@ -1578,7 +1714,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
       {/* Manage Seats & Host Controls Modal */}
       {seatsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden">
+          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-[var(--gold-accent)]/40 bg-[var(--bg-elevated)] shadow-2xl overflow-hidden celestial-prism-border">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
               <div>
                 <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -1619,9 +1755,10 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                             {tp.name}
                           </span>
                           {isSeatHost && (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#D4AF37]">
-                              <Crown className="w-3 h-3" /> Host
-                            </span>
+                            <Crown
+                              className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0"
+                              aria-label="Room host"
+                            />
                           )}
                           <span
                             className={`text-[11px] font-medium ${
@@ -1661,7 +1798,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                                 mintIfBankShort: true,
                               })
                             }
-                            className="rounded-md bg-[#D4AF37] px-2.5 py-1 font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                            className="rounded-md luxury-gold-btn px-2.5 py-1 font-semibold cursor-pointer"
                           >
                             Rebuy
                           </button>
@@ -1692,7 +1829,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                                     newHostPlayerId: tp.profileId,
                                   })
                                 }
-                                className="inline-flex items-center gap-1 rounded-md border border-[#D4AF37]/40 px-2.5 py-1 text-[#D4AF37] hover:bg-[#D4AF37]/10 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--gold-accent)]/40 px-2.5 py-1 text-[var(--gold-accent)] hover:bg-[var(--gold-accent)]/10 cursor-pointer"
                               >
                                 <ShieldCheck className="w-3 h-3" />
                                 <span>Make Host</span>
@@ -1726,17 +1863,17 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                     Host Chip Bank Operations
                   </h3>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <select
+                    <SelectDropdown
+                      ariaLabel="Select target player for bank operation"
                       value={bankTargetId || sortedPlayers[0]?.profileId || ''}
-                      onChange={(e) => setBankTargetId(e.target.value)}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
-                    >
-                      {sortedPlayers.map((p) => (
-                        <option key={p.profileId} value={p.profileId}>
-                          {p.name} ({formatChips(p.balance)})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setBankTargetId}
+                      options={sortedPlayers.map((p) => ({
+                        value: p.profileId,
+                        label: `${p.name} (${formatChips(p.balance)})`,
+                      }))}
+                      size="sm"
+                      className="min-w-[180px]"
+                    />
                     <input
                       type="number"
                       min={1}
@@ -1769,7 +1906,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                           amount: bankAmount,
                         })
                       }
-                      className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+                      className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
                     >
                       Collect to Bank
                     </button>
@@ -1786,7 +1923,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleClaimHostRecovery}
-            className="w-full max-w-md rounded-2xl border border-[#D4AF37]/40 bg-[var(--bg-elevated)] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--gold-accent)]/40 bg-[var(--bg-elevated)] p-6 space-y-4 shadow-2xl celestial-prism-border"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
@@ -1823,7 +1960,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
               <button
                 type="submit"
                 disabled={!recoveryCodeInput.trim() || actionBusy}
-                className="rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+                className="rounded-lg luxury-gold-btn px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 Verify &amp; Claim Host
               </button>
@@ -1881,7 +2018,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                 />
               ))}
             </div>
-            <span className="font-mono-tabular text-[11px] font-bold text-[#E6C665] bg-black/80 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded shadow">
+            <span className="font-mono-tabular text-[11px] font-bold text-[var(--gold-bright)] bg-black/80 border border-[var(--gold-accent)]/40 px-1.5 py-0.5 rounded shadow">
               {flight.label ? `${flight.label} ` : ''}
               {formatChips(flight.amount)}
             </span>
@@ -2005,11 +2142,11 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                   ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                   : 'border-red-400 bg-red-500/20 text-red-200'
                 : activeDrag?.sourceKind === 'player' && isHost
-                ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[var(--text-primary)]'
+                ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/15 text-[var(--text-primary)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
             }`}
           >
-            <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Coins className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden sm:inline">Bank:</span>
             <strong className="font-mono-tabular text-[var(--text-primary)]">
               {formatChips(game.bankBalance)}
@@ -2045,10 +2182,10 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
             type="button"
             onClick={() => setMakeChangeOpen(true)}
             disabled={isPaused}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] disabled:opacity-45 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] disabled:opacity-45 cursor-pointer"
             title="Make Change with Chip Bank"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden sm:inline">Change</span>
           </button>
 
@@ -2056,10 +2193,10 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
             <button
               type="button"
               onClick={handleCopyInvite}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
               title="Copy Private Invite Link"
             >
-              <Copy className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Copy className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
               <span className="hidden md:inline">Invite</span>
             </button>
           )}
@@ -2069,10 +2206,10 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingBoardNote((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
                 title="Update optional physical card reminder note"
               >
-                <Edit3 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <Edit3 className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                 <span className="hidden md:inline">Note</span>
               </button>
               <button
@@ -2088,13 +2225,13 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
                   isPaused
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[#D4AF37]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--gold-accent)]'
                 }`}
               >
                 {isPaused ? (
                   <PlayCircle className="w-3.5 h-3.5" />
                 ) : (
-                  <PauseCircle className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <PauseCircle className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
                 )}
                 <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
               </button>
@@ -2104,9 +2241,9 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           <button
             type="button"
             onClick={() => setSeatsModalOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#D4AF37] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold-accent)] cursor-pointer"
           >
-            <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <Users className="w-3.5 h-3.5 text-[var(--gold-accent)]" />
             <span className="hidden sm:inline">
               {isHost ? 'Manage' : 'Players'} ({room.presences.length})
             </span>
@@ -2144,7 +2281,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           <button
             type="button"
             onClick={() => setRecoveryModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3 py-1.5 text-xs font-bold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg luxury-gold-btn px-3 py-1.5 text-xs font-bold cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>Recover Host</span>
@@ -2174,7 +2311,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
       {isHost && editingBoardNote && (
         <form
           onSubmit={handleSaveBoardNote}
-          className="rounded-xl border border-[#D4AF37]/35 bg-[var(--bg-surface)] p-3 flex flex-wrap items-center gap-2"
+          className="rounded-xl border border-[var(--gold-accent)]/35 bg-[var(--bg-surface)] p-3 flex flex-wrap items-center gap-2 celestial-prism-border"
         >
           <input
             type="text"
@@ -2186,7 +2323,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           />
           <button
             type="submit"
-            className="rounded-lg bg-[#D4AF37] px-3 py-1.5 text-xs font-bold text-[#0B0D0E] cursor-pointer"
+            className="rounded-lg luxury-gold-btn px-3 py-1.5 text-xs font-bold cursor-pointer"
           >
             Save Note
           </button>
@@ -2215,7 +2352,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           ))}
 
           <div className="shrink-0 rounded-2xl mahogany-rail p-1.5 shadow-xl">
-            <div className="rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-2.5 py-2">
+            <div className="rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-2.5 py-2">
               {renderCenterPotAndBettingArea({
                 compact: true,
                 ultraCompact: viewport.height < 760,
@@ -2251,7 +2388,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           </div>
 
           <div className="rounded-2xl mahogany-rail p-2 shadow-xl max-w-2xl mx-auto">
-            <div className="rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-4 py-3.5">
+            <div className="rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-4 py-3.5">
               {renderCenterPotAndBettingArea({ compact: viewport.isCompactHeight, embedHostControls: true })}
             </div>
           </div>
@@ -2273,8 +2410,8 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         <>
           <div className="relative w-full max-w-6xl mx-auto h-[640px] rounded-3xl">
             <div className="absolute inset-x-[172px] inset-y-[104px] rounded-[220px] mahogany-rail p-4">
-              <div className="w-full h-full rounded-[200px] poker-felt-surface border-2 border-[#D4AF37]/35 flex flex-col items-center justify-center px-6 py-4 relative">
-                <div className="pointer-events-none absolute inset-4 rounded-[185px] border border-[#D4AF37]/20" />
+              <div className="w-full h-full rounded-[200px] poker-felt-surface border-2 border-[var(--gold-accent)]/35 flex flex-col items-center justify-center px-6 py-4 relative">
+                <div className="pointer-events-none absolute inset-4 rounded-[185px] border border-[var(--gold-accent)]/20" />
                 <div className="max-w-[440px] w-full">
                   {renderCenterPotAndBettingArea({ compact: false, embedHostControls: false })}
                 </div>
@@ -2335,7 +2472,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
 
           {/* Center Pot + Interactive Betting Area */}
           <div className="rounded-2xl mahogany-rail p-1.5 shadow-xl">
-            <div className="rounded-xl poker-felt-surface border border-[#D4AF37]/35 px-2.5 py-2.5">
+            <div className="rounded-xl poker-felt-surface border border-[var(--gold-accent)]/35 px-2.5 py-2.5">
               {renderCenterPotAndBettingArea({
                 compact: true,
                 ultraCompact: viewport.isPortrait,
@@ -2392,7 +2529,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                   />
                 ))}
               </div>
-              <span className="font-mono-tabular text-[11px] font-bold text-[#E6C665] bg-black/80 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded shadow">
+              <span className="font-mono-tabular text-[11px] font-bold text-[var(--gold-bright)] bg-black/80 border border-[var(--gold-accent)]/40 px-1.5 py-0.5 rounded shadow">
                 {flight.label ? `${flight.label} ` : ''}
                 {formatChips(flight.amount)}
               </span>

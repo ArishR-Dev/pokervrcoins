@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowRight, Clock, Coins, Flag, Globe, History, PlayCircle, Trophy, Users, X } from 'lucide-react';
 import { getClosureReasonLabel } from '../../engine/sessionEngine';
 import {
@@ -49,6 +49,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalHandsRecorded = history.reduce((sum, g) => sum + g.handsPlayed, 0);
   const recentHistory = history.slice(0, 5);
 
+  const [heroArtFailed, setHeroArtFailed] = useState(false);
+  const isCelestial = settings.theme === 'celestial';
+
   const activePotTotal = activeGame
     ? activeGame.players.reduce((s, p) => s + p.totalHandContribution, 0)
     : 0;
@@ -82,7 +85,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onSelectHistoryGame(autoClosedNotice.gameId)}
-              className="rounded-lg bg-[#D4AF37] px-3 py-1.5 text-xs font-semibold text-[#0B0D0E] hover:bg-[#E6C665] cursor-pointer"
+              className="luxury-gold-btn rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
             >
               View Summary
             </button>
@@ -101,16 +104,89 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* Hero / Welcome Banner */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#D4AF37]/25 poker-felt-surface p-6 sm:p-10 shadow-2xl">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <section
+        className={`relative overflow-hidden rounded-2xl border p-6 sm:p-10 shadow-[0_24px_64px_-24px_rgba(0,0,0,0.85)] ${
+          isCelestial
+            ? 'celestial-prism-border border-slate-200/25 poker-felt-surface'
+            : 'border-[#D4AF37]/30 poker-felt-surface'
+        }`}
+      >
+        {isCelestial ? (
+          <>
+            {/* Pure CSS/SVG Celestial Prismatic Halo & Orbital Horizon */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 900 360"
+              preserveAspectRatio="xMidYMid slice"
+              className="pointer-events-none select-none absolute inset-0 w-full h-full opacity-55"
+            >
+              <defs>
+                <linearGradient id="celestialHeroPrism" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+                  <stop offset="30%" stopColor="#BAE6FD" stopOpacity="0.45" />
+                  <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.85" />
+                  <stop offset="70%" stopColor="#DDD6FE" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </linearGradient>
+                <radialGradient id="celestialHeroCore" cx="72%" cy="42%" r="48%">
+                  <stop offset="0%" stopColor="#F8FAFC" stopOpacity="0.22" />
+                  <stop offset="40%" stopColor="#BAE6FD" stopOpacity="0.09" />
+                  <stop offset="100%" stopColor="#05070B" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="900" height="360" fill="url(#celestialHeroCore)" />
+              <ellipse
+                cx="660"
+                cy="165"
+                rx="240"
+                ry="110"
+                transform="rotate(-14 660 165)"
+                fill="none"
+                stroke="url(#celestialHeroPrism)"
+                strokeWidth="1.2"
+              />
+              <circle
+                cx="660"
+                cy="165"
+                r="142"
+                fill="none"
+                stroke="rgba(226,232,240,0.18)"
+                strokeWidth="0.9"
+                strokeDasharray="4 6"
+              />
+            </svg>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#040509]/92 via-[#090D16]/72 to-[#040509]/35"
+            />
+          </>
+        ) : (
+          <>
+            {!heroArtFailed && (
+              <img
+                src="/assets/aistudio/image_ed6879a6.png"
+                alt="Crowned sovereign crest"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroArtFailed(true)}
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center opacity-30 mix-blend-screen"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#04140B]/92 via-[#071D12]/72 to-[#04140B]/48"
+            />
+          </>
+        )}
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-8 space-y-4">
-            <p className="text-xs font-semibold tracking-[0.26em] uppercase text-[#E6C665]">
+            <p className="text-[11px] font-semibold tracking-[0.28em] uppercase text-[var(--gold-bright)]">
               YOUR GAME. YOUR TABLE.
             </p>
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-[0.08em] text-[#F5F2EB] text-balance">
+            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-[0.09em] text-[#F7F4EC] text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.55)]">
               {activeGame ? 'Table in Session' : 'CHIPORA'}
             </h1>
-            <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-[#E2DFD7]/85">
+            <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-[#E8E5DC]/88">
               {activeGame
                 ? `Hand #${activeGame.handNumber} · ${activeGame.players.length} seated players · ${activeGame.bettingConfig.format.replace('-', ' ')} (${formatChips(activeGame.bettingConfig.smallBlind)}/${formatChips(activeGame.bettingConfig.bigBlind)}) · Active pot ${formatChips(activePotTotal)} chips.`
                 : 'Deal real physical cards at your table while CHIPORA handles chip stacks, blind structures, side-pot math, payouts, and local or remote multiplayer sessions.'}
@@ -122,7 +198,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('table')}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer whitespace-nowrap"
+                    className="luxury-gold-btn inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold cursor-pointer whitespace-nowrap"
                   >
                     <PlayCircle className="w-4 h-4" />
                     <span>Continue Game</span>
@@ -130,16 +206,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('bank')}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[#F5F2EB]/25 bg-black/30 px-5 py-3 text-sm font-medium text-[#F5F2EB] hover:bg-black/45 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#F5F2EB]/20 bg-black/45 backdrop-blur-sm px-5 py-3 text-sm font-medium text-[#F5F2EB] hover:bg-black/60 hover:border-[var(--gold-accent)]/45 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Coins className="w-4 h-4 text-[#D4AF37]" />
+                    <Coins className="w-4 h-4 text-[var(--gold-accent)]" />
                     <span>Open Chip Bank</span>
                   </button>
                   {onRequestEndSession && (
                     <button
                       type="button"
                       onClick={onRequestEndSession}
-                      className="inline-flex items-center gap-2 rounded-lg border border-red-400/40 bg-red-950/35 px-5 py-3 text-sm font-medium text-red-200 hover:bg-red-900/45 transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-2 rounded-xl border border-red-400/35 bg-red-950/40 backdrop-blur-sm px-5 py-3 text-sm font-medium text-red-200 hover:bg-red-900/50 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Flag className="w-4 h-4 text-red-400" />
                       <span>End Session</span>
@@ -151,7 +227,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('start-game')}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer whitespace-nowrap"
+                    className="luxury-gold-btn inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold cursor-pointer whitespace-nowrap"
                   >
                     <PlayCircle className="w-4 h-4" />
                     <span>Start New Game</span>
@@ -166,9 +242,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           : 'online-lobby'
                       )
                     }
-                    className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/45 bg-emerald-950/45 px-5 py-3 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/55 transition-colors cursor-pointer whitespace-nowrap"
+                    className="luxury-obsidian-btn inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold cursor-pointer whitespace-nowrap"
                   >
-                    <Globe className="w-4 h-4 text-emerald-400" />
+                    <Globe
+                      className={`w-4 h-4 ${isCelestial ? 'text-sky-200' : 'text-emerald-400'}`}
+                    />
                     <span>
                       {onlineRoom
                         ? onlineRoom.status === 'lobby'
@@ -180,9 +258,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('players')}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[#F5F2EB]/25 bg-black/30 px-5 py-3 text-sm font-medium text-[#F5F2EB] hover:bg-black/45 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#F5F2EB]/20 bg-black/45 backdrop-blur-sm px-5 py-3 text-sm font-medium text-[#F5F2EB] hover:bg-black/60 hover:border-[var(--gold-accent)]/45 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Users className="w-4 h-4 text-[#D4AF37]" />
+                    <Users className="w-4 h-4 text-[var(--gold-accent)]" />
                     <span>Manage Players ({players.length})</span>
                   </button>
                 </>
@@ -198,9 +276,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         : 'online-lobby'
                     )
                   }
-                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/45 bg-emerald-950/45 px-5 py-3 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/55 transition-colors cursor-pointer whitespace-nowrap"
+                  className="luxury-obsidian-btn inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  <Globe className="w-4 h-4 text-emerald-400" />
+                  <Globe
+                    className={`w-4 h-4 ${isCelestial ? 'text-sky-200' : 'text-emerald-400'}`}
+                  />
                   <span>{onlineRoom ? `Online: ${onlineRoom.roomName}` : 'Online Table'}</span>
                 </button>
               )}
@@ -209,18 +289,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           {/* Authentic Chip Showcase */}
           <div className="lg:col-span-4 flex items-center justify-center lg:justify-end">
-            <div className="flex items-center -space-x-4 py-2">
+            <div className="flex items-center -space-x-4 py-2 drop-shadow-[0_14px_24px_rgba(0,0,0,0.75)]">
               {settings.defaultDenominations.slice(0, 5).map((chip, i) => (
                 <div
                   key={chip.id}
-                  style={{ transform: `translateY(${i % 2 === 0 ? -4 : 6}px)` }}
+                  style={{ transform: `translateY(${i % 2 === 0 ? -5 : 6}px)` }}
                 >
                   <PokerChip
                     value={chip.value}
                     color={chip.color}
                     accentColor={chip.accentColor}
                     appearance={settings.chipAppearance}
-                    size={62}
+                    size={64}
                   />
                 </div>
               ))}
@@ -231,9 +311,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Primary KPI Strip */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card rounded-2xl p-5">
           <p className="text-xs font-medium text-[var(--text-muted)]">Saved Players</p>
-          <div className="mt-2 flex items-baseline justify-between">
+          <div className="mt-2.5 flex items-baseline justify-between">
             <span className="font-mono-tabular text-2xl font-bold text-[var(--text-primary)]">
               {players.length}
             </span>
@@ -247,9 +327,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card rounded-2xl p-5">
           <p className="text-xs font-medium text-[var(--text-muted)]">Total Sessions Played</p>
-          <div className="mt-2 flex items-baseline justify-between">
+          <div className="mt-2.5 flex items-baseline justify-between">
             <span className="font-mono-tabular text-2xl font-bold text-[var(--text-primary)]">
               {history.length}
             </span>
@@ -259,9 +339,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card rounded-2xl p-5">
           <p className="text-xs font-medium text-[var(--text-muted)]">Active Session</p>
-          <div className="mt-2 flex items-baseline justify-between">
+          <div className="mt-2.5 flex items-baseline justify-between">
             <span className="font-mono-tabular text-2xl font-bold text-[var(--text-primary)]">
               {activeGame ? `Hand #${activeGame.handNumber}` : 'None'}
             </span>
@@ -271,9 +351,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="luxury-card rounded-2xl p-5">
           <p className="text-xs font-medium text-[var(--text-muted)]">Last Session Winner</p>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <span className="text-lg font-bold text-[var(--text-primary)] truncate">
               {latestGame ? latestGame.topWinnerNames.join(', ') : '—'}
             </span>
@@ -288,7 +368,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Previous Game Summary & Recent History */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+        <div className="lg:col-span-5 luxury-card rounded-2xl p-6">
           <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
               Previous Game Summary
@@ -309,14 +389,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="mt-4 space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <span
-                  className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  className={`font-semibold ${
                     latestGame.closureReason === 'inactivity-2h'
-                      ? 'border-amber-500/40 bg-amber-500/10 text-amber-400'
-                      : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
+                      ? 'text-amber-400'
+                      : 'text-emerald-400'
                   }`}
                 >
                   {getClosureReasonLabel(latestGame.closureReason)}
                 </span>
+                <span aria-hidden="true">·</span>
                 <span>{formatShortDate(latestGame.endedAt)}</span>
                 <span aria-hidden="true">·</span>
                 <span className="capitalize">{latestGame.bettingFormat.replace('-', ' ')}</span>
@@ -378,7 +459,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </div>
 
-        <div className="lg:col-span-7 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+        <div className="lg:col-span-7 luxury-card rounded-2xl p-6">
           <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
               Recent Game History
@@ -419,15 +500,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <td className="py-3 pr-3 text-xs whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           {item.isOnline && (
-                            <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
-                              Online
-                            </span>
+                            <>
+                              <span className="font-semibold text-sky-400">Online</span>
+                              <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                            </>
                           )}
                           <span
-                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                            className={`font-medium ${
                               item.closureReason === 'inactivity-2h'
-                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-400'
-                                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
+                                ? 'text-amber-400'
+                                : 'text-emerald-400'
                             }`}
                           >
                             {item.closureReason === 'inactivity-2h' ? 'Auto-Closed' : 'Manual'}
@@ -461,7 +543,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('start-game')}
-                  className="rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B0D0E] hover:bg-[#E6C665] transition-colors cursor-pointer"
+                  className="luxury-gold-btn rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Start First Session
                 </button>

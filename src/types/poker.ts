@@ -251,6 +251,7 @@ export type OnlineAuditEventKind =
   | 'code-regenerated'
   | 'code-revoked'
   | 'board-note-updated'
+  | 'card-mode-updated'
   | 'session-closed';
 
 export interface OnlineAuditEvent {
@@ -271,6 +272,34 @@ export interface ChipFlightBroadcast {
   label?: string;
 }
 
+export type OnlineCardMode = 'coins-only' | 'cards';
+
+export type CardSuit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
+export type CardRank = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+
+export interface PlayingCard {
+  suit: CardSuit;
+  rank: CardRank;
+}
+
+export interface OnlineEvaluatedHand {
+  categoryRank: number;
+  categoryName: string;
+  detail: string;
+  bestFive: PlayingCard[];
+}
+
+export interface OnlineCardTableView {
+  mode: OnlineCardMode;
+  handNumber: number;
+  boardCards: PlayingCard[];
+  myHoleCards: PlayingCard[];
+  playerCardCounts: Record<string, number>;
+  revealedHoleCards: Record<string, PlayingCard[]>;
+  evaluatedHands?: Record<string, OnlineEvaluatedHand>;
+  recommendedPotWinners?: Record<string, string[]>;
+}
+
 export interface OnlineRoomConfig {
   roomName: string;
   maxPlayers: number;
@@ -278,6 +307,7 @@ export interface OnlineRoomConfig {
   bankReserveMultiplier: number;
   denominations: ChipDenomination[];
   bettingConfig: BettingConfig;
+  cardMode?: OnlineCardMode;
 }
 
 export interface OnlineRoomPublicView {
@@ -300,6 +330,7 @@ export interface OnlineRoomPublicView {
   pausedReason?: string;
   presences: OnlinePlayerPresence[];
   game: ActiveGame | null;
+  cardTable?: OnlineCardTableView;
   events: OnlineAuditEvent[];
   closureReason?: SessionClosureReason;
 }
@@ -317,6 +348,7 @@ export interface OnlineInvitePreview {
   smallBlind: number;
   bigBlind: number;
   ante: number;
+  cardMode?: OnlineCardMode;
   seatedNames: string[];
   canJoin: boolean;
   joinBlockedReason?: string;
@@ -342,6 +374,7 @@ export interface OnlineCreateRoomPayload {
   bankReserveMultiplier: number;
   denominations: ChipDenomination[];
   bettingConfig: BettingConfig;
+  cardMode?: OnlineCardMode;
 }
 
 export interface OnlineChipCountInput {
@@ -365,6 +398,7 @@ export type WsClientMessage =
       payload:
         | { kind: 'set-ready'; ready: boolean }
         | { kind: 'keep-alive' }
+        | { kind: 'host-set-card-mode'; cardMode: OnlineCardMode }
         | { kind: 'host-start-game' }
         | { kind: 'host-post-blinds' }
         | { kind: 'host-start-betting' }
@@ -380,6 +414,7 @@ export type WsClientMessage =
             }>;
           }
         | { kind: 'host-next-hand' }
+        | { kind: 'reveal-hand' }
         | { kind: 'host-pause'; reason?: string }
         | { kind: 'host-resume' }
         | { kind: 'host-board-note'; note: string }
@@ -480,7 +515,7 @@ export type WsServerMessage =
 export interface AppSettings {
   soundEnabled: boolean;
   animationsEnabled: boolean;
-  theme: 'dark' | 'light';
+  theme: 'dark' | 'light' | 'celestial';
   chipAppearance: ChipAppearance;
   defaultDenominations: ChipDenomination[];
   defaultSmallBlind: number;
