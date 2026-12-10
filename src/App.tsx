@@ -983,11 +983,6 @@ export default function App() {
       })
     );
     soundEngine.play('click');
-    notify({
-      type: 'success',
-      title: 'Player saved',
-      description: `${profile.name} added to your CHIPORA roster.`,
-    });
     return profile;
   };
 
