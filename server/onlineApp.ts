@@ -1,3 +1,4 @@
+import http from 'node:http';
 import express, { Express, NextFunction, Request, Response } from 'express';
 import {
   ChipFlightBroadcast,
@@ -76,7 +77,10 @@ function normalizeOriginCandidate(raw: string | undefined): string | null {
   }
 }
 
-function isAllowedCorsOrigin(origin: string, req: Request): boolean {
+export function isAllowedCorsOrigin(
+  origin: string,
+  req: Pick<http.IncomingMessage, 'headers'> & { protocol?: string }
+): boolean {
   let parsed: URL;
   try {
     parsed = new URL(origin);
@@ -87,10 +91,12 @@ function isAllowedCorsOrigin(origin: string, req: Request): boolean {
     return false;
   }
 
-  // Same-origin against current deployment host (supports any future Vercel or custom domain)
-  const host = req.get('host');
+  // Same-origin against current deployment host
+  const rawHost = req.headers.host;
+  const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
   if (host) {
-    const protoHeader = String(req.headers['x-forwarded-proto'] ?? req.protocol ?? 'http')
+    const rawProto = req.headers['x-forwarded-proto'];
+    const protoHeader = String((Array.isArray(rawProto) ? rawProto[0] : rawProto) ?? req.protocol ?? 'http')
       .split(',')[0]
       .trim()
       .toLowerCase();
@@ -117,20 +123,9 @@ function isAllowedCorsOrigin(origin: string, req: Request): boolean {
   // Local development origins
   if (
     parsed.protocol === 'http:' &&
-    (hostname === 'localhost' || hostname === '127.0.0.1')
+    (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]')
   ) {
     return true;
-  }
-
-  // HTTPS Vercel preview/production & Lovable domains (strict hostname suffix checks)
-  if (parsed.protocol === 'https:') {
-    if (
-      /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vercel\.app$/.test(hostname) ||
-      /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.lovable\.app$/.test(hostname) ||
-      /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.lovableproject\.com$/.test(hostname)
-    ) {
-      return true;
-    }
   }
 
   return false;
@@ -196,42 +191,7 @@ export function attachOnlineApi(
     }
   });
 
-  app.post('/api/online/rooms', async (req, res) => {
-    try {
-      const { room, credentials } = manager.createRoom(req.body as OnlineCreateRoomPayload);
-      if (afterMutation) await afterMutation();
-      res.status(201).json({
-        room: manager.toPublicView(room, credentials.playerId),
-        credentials,
-      });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create room.' });
-    }
-  });
-
-  app.get('/api/online/rooms/:roomId/invite', async (req, res) => {
-    try {
-      const roomId = String(req.params.roomId ?? '').trim();
-      const token = String(req.query.token ?? '').trim();
-      if (!roomId || !token || roomId.toLowerCase() === 'https' || roomId.toLowerCase() === 'http') {
-        res.status(400).json({ error: 'Invalid invite link or room identifier.' });
-        return;
-      }
-      const preview = manager.getInvitePreview(roomId, token);
-      res.json({ preview });
-    } catch (err) {
-      if (err instanceof OnlineHttpError) {
-        res.status(err.statusCode).json({ error: err.message });
-        return;
-      }
-      res.status(400).json({ error: 'Unable to validate invite link.' });
-    }
-  });
-
+  const createRoomLimiter = createIpRateLimiter(15, 5 * 60_000);
   const codeLookupLimiter = createIpRateLimiter(12, 60_000);
   const failedCodeAttempts = new Map<string, { count: number; lockedUntil: number; firstAt: number }>();
 
@@ -242,7 +202,7 @@ export function attachOnlineApi(
     if (entry && entry.lockedUntil > now) {
       const waitSec = Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
       res.status(429).json({
-        error: `Too many invalid room code attempts. Please wait ${waitSec}s before trying again.`,
+        error: `Too many invalid room code or invite attempts. Please wait ${waitSec}s before trying again.`,
       });
       return null;
     }
@@ -273,6 +233,49 @@ export function attachOnlineApi(
       firstAt: cur.firstAt,
     });
   };
+
+  app.post('/api/online/rooms', createRoomLimiter, async (req, res) => {
+    try {
+      const { room, credentials } = manager.createRoom(req.body as OnlineCreateRoomPayload);
+      if (afterMutation) await afterMutation();
+      res.status(201).json({
+        room: manager.toPublicView(room, credentials.playerId),
+        credentials,
+      });
+    } catch (err) {
+      if (err instanceof OnlineHttpError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create room.' });
+    }
+  });
+
+  app.get('/api/online/rooms/:roomId/invite', codeLookupLimiter, async (req, res) => {
+    const ip = checkCodeLockout(req, res);
+    if (!ip) return;
+    try {
+      const roomId = String(req.params.roomId ?? '').trim();
+      const token = String(req.query.token ?? '').trim();
+      if (!roomId || !token || roomId.toLowerCase() === 'https' || roomId.toLowerCase() === 'http') {
+        recordCodeFailure(ip);
+        res.status(400).json({ error: 'Invalid invite link or room identifier.' });
+        return;
+      }
+      const preview = manager.getInvitePreview(roomId, token);
+      failedCodeAttempts.delete(ip);
+      res.json({ preview });
+    } catch (err) {
+      if (err instanceof OnlineHttpError) {
+        if (err.statusCode === 400 || err.statusCode === 403 || err.statusCode === 404) {
+          recordCodeFailure(ip);
+        }
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(400).json({ error: 'Unable to validate invite link.' });
+    }
+  });
 
   app.post('/api/online/code/verify', codeLookupLimiter, (req, res) => {
     const ip = checkCodeLockout(req, res);
@@ -348,7 +351,9 @@ export function attachOnlineApi(
     }
   });
 
-  app.post('/api/online/rooms/:roomId/join', async (req, res) => {
+  app.post('/api/online/rooms/:roomId/join', codeLookupLimiter, async (req, res) => {
+    const ip = checkCodeLockout(req, res);
+    if (!ip) return;
     try {
       const roomId = String(req.params.roomId ?? '').trim();
       const {
@@ -372,6 +377,7 @@ export function attachOnlineApi(
         clientAttemptId: typeof clientAttemptId === 'string' ? clientAttemptId : undefined,
       });
 
+      failedCodeAttempts.delete(ip);
       if (afterMutation) await afterMutation();
 
       broadcastRoomState?.(room, {
@@ -391,6 +397,9 @@ export function attachOnlineApi(
       });
     } catch (err) {
       if (err instanceof OnlineHttpError) {
+        if (err.statusCode === 400 || err.statusCode === 403 || err.statusCode === 404) {
+          recordCodeFailure(ip);
+        }
         res.status(err.statusCode).json({ error: err.message });
         return;
       }

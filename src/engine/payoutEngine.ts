@@ -105,8 +105,10 @@ export function confirmShowdownPayouts(
       throw new Error(`Select at least one winner for ${pot.name}.`);
     }
 
+    const uniqueWinnerIds = Array.from(new Set(sel.winnerIds));
+
     // Validate eligibility: folded or non-contributing players cannot win!
-    for (const wId of sel.winnerIds) {
+    for (const wId of uniqueWinnerIds) {
       if (!pot.eligiblePlayerIds.includes(wId)) {
         const pName = next.players.find((p) => p.profileId === wId)?.name ?? wId;
         throw new Error(`${pName} is not eligible to win ${pot.name}.`);
@@ -117,7 +119,7 @@ export function confirmShowdownPayouts(
       sel.mode === 'equal'
         ? computeEqualSplitAmounts(
             pot,
-            sel.winnerIds,
+            uniqueWinnerIds,
             next.players,
             next.dealerSeatIndex,
             sel.oddChipOrderIds
@@ -125,8 +127,12 @@ export function confirmShowdownPayouts(
         : sel.customAmounts;
 
     let potSum = 0;
-    for (const wId of sel.winnerIds) {
-      const amt = Math.round(amountsByPlayer[wId] ?? 0);
+    for (const wId of uniqueWinnerIds) {
+      const rawAmt = amountsByPlayer[wId] ?? 0;
+      if (typeof rawAmt !== 'number' || !Number.isFinite(rawAmt)) {
+        throw new Error(`Payout amounts must be valid finite numbers (${pot.name}).`);
+      }
+      const amt = Math.round(rawAmt);
       if (amt < 0) {
         throw new Error(`Payout amounts cannot be negative (${pot.name}).`);
       }
@@ -139,7 +145,7 @@ export function confirmShowdownPayouts(
       );
     }
 
-    for (const wId of sel.winnerIds) {
+    for (const wId of uniqueWinnerIds) {
       const amt = Math.round(amountsByPlayer[wId] ?? 0);
       if (amt <= 0) continue;
       const winner = next.players.find((p) => p.profileId === wId);

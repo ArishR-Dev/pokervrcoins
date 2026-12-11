@@ -727,7 +727,21 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
               );
             })
           ) : (
-            <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
+            <div
+              className={
+                opponents.length <= 1
+                  ? 'grid grid-cols-1 gap-1.5'
+                  : opponents.length === 2
+                  ? 'grid grid-cols-2 gap-1.5'
+                  : opponents.length === 3
+                  ? 'grid grid-cols-3 gap-1.5'
+                  : opponents.length === 4
+                  ? 'grid grid-cols-2 min-[460px]:grid-cols-4 gap-1.5'
+                  : opponents.length <= 6
+                  ? 'grid grid-cols-3 gap-1.5'
+                  : 'grid grid-cols-2 min-[440px]:grid-cols-4 gap-1.5'
+              }
+            >
               {opponents.map((opp) => {
                 const pres = presenceById.get(opp.profileId);
                 const isTurn = game.phase === 'betting' && game.activeSeatIndex === opp.seatIndex;
@@ -753,7 +767,7 @@ export const MobileOnlineTableView: React.FC<MobileOnlineTableViewProps> = ({
                     data-chip-drop-kind="player"
                     data-chip-drop-id={opp.profileId}
                     data-chip-drop-label={opp.name}
-                    className={`min-w-[118px] max-w-[148px] shrink-0 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
+                    className={`w-full min-w-0 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
                       isTargeted
                         ? isHoveredValid
                           ? 'border-emerald-400 bg-emerald-950/50'

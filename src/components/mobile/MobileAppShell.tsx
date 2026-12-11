@@ -302,8 +302,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
             </button>
           )}
 
-          <div className="pt-2">
-            <PWAInstallButton />
+          <div className="pt-1">
+            <PWAInstallButton variant="menu-row" />
           </div>
         </div>
       </MobileBottomSheet>

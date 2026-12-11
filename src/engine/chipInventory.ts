@@ -27,7 +27,8 @@ export function normalizeInventory(
   const inv = createEmptyInventory(denominations);
   if (!raw) return inv;
   for (const d of denominations) {
-    const val = Math.floor(raw[d.id] ?? 0);
+    const rawVal = raw[d.id] ?? 0;
+    const val = Number.isFinite(rawVal) ? Math.floor(rawVal) : 0;
     inv[d.id] = val > 0 ? val : 0;
   }
   return inv;
@@ -60,7 +61,7 @@ export function itemsToInventory(
 ): ChipInventoryMap {
   const inv = createEmptyInventory(denominations);
   for (const item of items) {
-    if (item.count > 0) {
+    if (Number.isFinite(item.count) && item.count > 0) {
       inv[item.denomination.id] = (inv[item.denomination.id] ?? 0) + Math.floor(item.count);
     }
   }
@@ -119,6 +120,7 @@ export function decomposeAmountToInventory(
     .filter((d) => d.value > 0)
     .sort((a, b) => b.value - a.value);
 
+  if (!Number.isFinite(amount) || amount <= 0) return inv;
   let remaining = Math.max(0, Math.floor(amount));
   for (const d of sortedDesc) {
     const count = Math.floor(remaining / d.value);
@@ -241,6 +243,7 @@ export function findExactSubset(
   amount: number,
   denominations: ChipDenomination[]
 ): ChipInventoryMap | null {
+  if (!Number.isFinite(amount) || amount < 0) return null;
   if (amount === 0) return createEmptyInventory(denominations);
   const sortedDesc = [...denominations]
     .filter((d) => d.value > 0 && (sourceInv[d.id] ?? 0) > 0)
@@ -297,10 +300,10 @@ export function selectExactOrClosestFromInventory(
   targetAmount: number,
   denominations: ChipDenomination[]
 ): { items: ChipCountItem[]; total: number; exact: boolean } {
-  const cleanTarget = Math.max(0, Math.round(targetAmount));
-  if (cleanTarget === 0) {
+  if (!Number.isFinite(targetAmount) || targetAmount <= 0) {
     return { items: [], total: 0, exact: true };
   }
+  const cleanTarget = Math.max(0, Math.round(targetAmount));
 
   const exactSubset = findExactSubset(sourceInv, cleanTarget, denominations);
   if (exactSubset) {
@@ -395,6 +398,9 @@ export function transferAmountWithAutoChange(params: {
   mintedForBank: ChipInventoryMap;
 } {
   const { denominations, amount, mintOnBankShortfall = false } = params;
+  if (!Number.isFinite(amount)) {
+    throw new Error('Chip transfer amount must be a finite number.');
+  }
   const cleanAmount = Math.round(amount);
   let source = normalizeInventory(params.sourceInv, denominations);
   let dest = normalizeInventory(params.destInv, denominations);

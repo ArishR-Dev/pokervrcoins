@@ -290,6 +290,7 @@ export interface RoomActionOutcome {
 export class OnlineRoomManager {
   private rooms = new Map<string, ServerOnlineRoom>();
   private history: CompletedGameSummary[] = [];
+  private recoveryFailures = new Map<string, { count: number; lockedUntil: number; firstAt: number }>();
 
   constructor() {
     this.hydrateFromState(loadPersistedOnlineState(), true);
@@ -331,7 +332,7 @@ export class OnlineRoomManager {
       roomsObj[id] = room;
     }
     return {
-      version: 1,
+      version: 2,
       rooms: roomsObj,
       history: this.history.slice(0, 200),
     };
@@ -596,42 +597,84 @@ export class OnlineRoomManager {
       throw new OnlineHttpError(400, 'Starting stack must be positive.');
     }
 
-    const bankReserveMultiplier = Math.max(0, Math.min(10, Number(payload.bankReserveMultiplier ?? 1)));
+    const rawMultiplier = Number(payload.bankReserveMultiplier ?? 1);
+    if (!Number.isFinite(rawMultiplier) || rawMultiplier < 0 || rawMultiplier > 10) {
+      throw new OnlineHttpError(400, 'Bank reserve multiplier must be between 0 and 10.');
+    }
+    const bankReserveMultiplier = rawMultiplier;
+
     const denominations = Array.isArray(payload.denominations) ? payload.denominations : [];
     if (denominations.length === 0 || denominations.length > 16) {
       throw new OnlineHttpError(400, 'Configure 1 to 16 chip denominations.');
     }
     const cleanDenoms: ChipDenomination[] = denominations
-      .map((d) => ({
-        id: sanitizeDisplayName(d.id, 32, 'Denomination ID'),
-        value: Math.floor(Number(d.value)),
-        color: sanitizeOptionalText(d.color, 24) || '#18181B',
-        accentColor: sanitizeOptionalText(d.accentColor, 24) || '#D4AF37',
-        label: sanitizeDisplayName(d.label || String(d.value), 24, 'Chip label'),
-      }))
+      .map((d) => {
+        const rawVal = Number(d.value);
+        if (!Number.isFinite(rawVal) || rawVal <= 0 || rawVal > 1_000_000_000) {
+          throw new OnlineHttpError(400, 'All chip denomination values must be finite positive numbers.');
+        }
+        return {
+          id: sanitizeDisplayName(d.id, 32, 'Denomination ID'),
+          value: Math.floor(rawVal),
+          color: sanitizeOptionalText(d.color, 24) || '#18181B',
+          accentColor: sanitizeOptionalText(d.accentColor, 24) || '#D4AF37',
+          label: sanitizeDisplayName(d.label || String(d.value), 24, 'Chip label'),
+        };
+      })
       .sort((a, b) => a.value - b.value);
 
-    if (cleanDenoms.some((d) => !Number.isFinite(d.value) || d.value <= 0)) {
-      throw new OnlineHttpError(400, 'All chip denomination values must be positive.');
+    const seenIds = new Set<string>();
+    const seenValues = new Set<number>();
+    for (const d of cleanDenoms) {
+      if (d.value <= 0) {
+        throw new OnlineHttpError(400, 'All chip denomination values must be positive.');
+      }
+      if (seenIds.has(d.id) || seenValues.has(d.value)) {
+        throw new OnlineHttpError(400, 'Chip denominations must have unique IDs and values.');
+      }
+      seenIds.add(d.id);
+      seenValues.add(d.value);
     }
 
     const cfg = payload.bettingConfig;
-    const smallBlind = Math.max(0, Math.floor(Number(cfg?.smallBlind ?? 10)));
-    const bigBlind = Math.max(smallBlind, Math.floor(Number(cfg?.bigBlind ?? 20)));
-    const ante = Math.max(0, Math.floor(Number(cfg?.ante ?? 0)));
-    const fixedBetSmall = Math.max(1, Math.floor(Number(cfg?.fixedBetSmall ?? (bigBlind || 20))));
-    const fixedBetBig = Math.max(fixedBetSmall, Math.floor(Number(cfg?.fixedBetBig ?? fixedBetSmall * 2)));
-    const minRaiseIncrement = Math.max(1, Math.floor(Number(cfg?.minRaiseIncrement ?? (bigBlind || 1))));
-    const maxRaisesPerRound =
-      cfg?.maxRaisesPerRound === null || cfg?.maxRaisesPerRound === undefined
-        ? null
-        : Math.max(1, Math.floor(Number(cfg.maxRaisesPerRound)));
+    const parseFiniteNonNegative = (raw: unknown, fallback: number, label: string): number => {
+      const val = raw === undefined || raw === null ? fallback : Number(raw);
+      if (!Number.isFinite(val) || val < 0 || val > 1_000_000_000) {
+        throw new OnlineHttpError(400, `${label} must be a valid non-negative number.`);
+      }
+      return Math.floor(val);
+    };
+
+    const smallBlind = parseFiniteNonNegative(cfg?.smallBlind, 10, 'Small blind');
+    const bigBlind = Math.max(smallBlind, parseFiniteNonNegative(cfg?.bigBlind, 20, 'Big blind'));
+    const ante = parseFiniteNonNegative(cfg?.ante, 0, 'Ante');
+    const fixedBetSmall = Math.max(
+      1,
+      parseFiniteNonNegative(cfg?.fixedBetSmall, bigBlind || 20, 'Small fixed bet')
+    );
+    const fixedBetBig = Math.max(
+      fixedBetSmall,
+      parseFiniteNonNegative(cfg?.fixedBetBig, fixedBetSmall * 2, 'Big fixed bet')
+    );
+    const minRaiseIncrement = Math.max(
+      1,
+      parseFiniteNonNegative(cfg?.minRaiseIncrement, bigBlind || 1, 'Minimum raise increment')
+    );
+    let maxRaisesPerRound: number | null = null;
+    if (cfg?.maxRaisesPerRound !== null && cfg?.maxRaisesPerRound !== undefined) {
+      const parsedRaises = Number(cfg.maxRaisesPerRound);
+      if (!Number.isFinite(parsedRaises) || parsedRaises < 1 || parsedRaises > 100) {
+        throw new OnlineHttpError(400, 'Max raises per round must be between 1 and 100.');
+      }
+      maxRaisesPerRound = Math.floor(parsedRaises);
+    }
+
     const cardMode: OnlineCardMode = payload.cardMode === 'cards' ? 'cards' : 'coins-only';
     const rounds =
       cardMode === 'cards'
         ? ['Pre-Flop', 'Flop', 'Turn', 'River']
         : Array.isArray(cfg?.rounds) && cfg.rounds.length > 0
-        ? cfg.rounds.map((r) => sanitizeDisplayName(r, 32, 'Round name'))
+        ? cfg.rounds.slice(0, 12).map((r) => sanitizeDisplayName(r, 32, 'Round name'))
         : ['Pre-Flop', 'Flop', 'Turn', 'River'];
 
     const format =
@@ -889,14 +932,23 @@ export class OnlineRoomManager {
     room: ServerOnlineRoom;
     credentials: OnlinePlayerCredentials;
   } {
+    const rawAttempt = typeof params.clientAttemptId === 'string' ? params.clientAttemptId.trim() : '';
+    const safeAttemptId =
+      /^[A-Za-z0-9_-]{4,64}$/.test(rawAttempt) &&
+      rawAttempt !== '__proto__' &&
+      rawAttempt !== 'constructor' &&
+      rawAttempt !== 'prototype'
+        ? rawAttempt
+        : undefined;
+
     if (
-      params.clientAttemptId &&
+      safeAttemptId &&
       room.joinAttempts &&
-      room.joinAttempts[params.clientAttemptId]
+      Object.hasOwn(room.joinAttempts, safeAttemptId)
     ) {
       return {
         room,
-        credentials: room.joinAttempts[params.clientAttemptId].credentials,
+        credentials: room.joinAttempts[safeAttemptId].credentials,
       };
     }
 
@@ -1013,9 +1065,9 @@ export class OnlineRoomManager {
       lastJoinedAt: now,
     };
 
-    if (params.clientAttemptId) {
+    if (safeAttemptId) {
       room.joinAttempts = room.joinAttempts ?? {};
-      room.joinAttempts[params.clientAttemptId] = { playerId, credentials };
+      room.joinAttempts[safeAttemptId] = { playerId, credentials };
       const keys = Object.keys(room.joinAttempts);
       if (keys.length > 40) {
         delete room.joinAttempts[keys[0]];
@@ -1766,14 +1818,6 @@ export class OnlineRoomManager {
         return {
           room,
           flights,
-          toast: {
-            level: 'success',
-            title: 'Chips distributed successfully',
-            description: `Hand #${result.handRecord.handNumber} awarded ${formatChips(
-              result.handRecord.totalPot
-            )} chips.`,
-            dedupeKey: `online-payout:${roomId}:${result.handRecord.handNumber}`,
-          },
         };
       }
 
@@ -1849,7 +1893,7 @@ export class OnlineRoomManager {
         requireHost();
         if (!room.game) throw new OnlineHttpError(409, 'Game has not started.');
         const amt = Math.round(Number(payload.amount));
-        if (!Number.isFinite(amt) || amt <= 0) {
+        if (!Number.isFinite(amt) || amt <= 0 || amt > 1_000_000_000) {
           throw new OnlineHttpError(400, 'Rebuy amount must be positive.');
         }
         try {
@@ -1923,6 +1967,9 @@ export class OnlineRoomManager {
         requireHost();
         if (!room.game) throw new OnlineHttpError(409, 'Game has not started.');
         const amt = Math.round(Number(payload.amount));
+        if (!Number.isFinite(amt) || amt <= 0 || amt > 1_000_000_000) {
+          throw new OnlineHttpError(400, 'Distribution amount must be a valid positive number.');
+        }
         try {
           room.game = distributeChipsFromBank(
             room.game,
@@ -1958,6 +2005,9 @@ export class OnlineRoomManager {
         requireHost();
         if (!room.game) throw new OnlineHttpError(409, 'Game has not started.');
         const amt = Math.round(Number(payload.amount));
+        if (!Number.isFinite(amt) || amt <= 0 || amt > 1_000_000_000) {
+          throw new OnlineHttpError(400, 'Collection amount must be a valid positive number.');
+        }
         try {
           room.game = collectChipsToBank(
             room.game,
@@ -1999,6 +2049,7 @@ export class OnlineRoomManager {
         const prevHostName = room.hostName;
         room.hostPlayerId = nextHost.playerId;
         room.hostName = nextHost.name;
+        room.hostRecoveryCodeHash = sha256Hex(generateRecoveryCode());
         addAuditEvent(
           room,
           'host-transferred',
@@ -2017,6 +2068,15 @@ export class OnlineRoomManager {
       }
 
       case 'claim-host-recovery': {
+        const now = Date.now();
+        const failState = this.recoveryFailures.get(roomId);
+        if (failState && failState.lockedUntil > now) {
+          const waitSec = Math.max(1, Math.ceil((failState.lockedUntil - now) / 1000));
+          throw new OnlineHttpError(
+            429,
+            `Too many invalid host recovery attempts. Wait ${waitSec}s before trying again.`
+          );
+        }
         const currentHost = room.presences.find((p) => p.playerId === room.hostPlayerId);
         if (currentHost && currentHost.connected && room.hostPlayerId !== playerId) {
           throw new OnlineHttpError(
@@ -2026,14 +2086,25 @@ export class OnlineRoomManager {
         }
         const code = String(payload.recoveryCode ?? '').trim().toUpperCase();
         if (!constantTimeMatchHash(code, room.hostRecoveryCodeHash)) {
+          const cur = failState && now - failState.firstAt <= 10 * 60_000
+            ? failState
+            : { count: 0, lockedUntil: 0, firstAt: now };
+          const nextCount = cur.count + 1;
+          this.recoveryFailures.set(roomId, {
+            count: nextCount,
+            lockedUntil: nextCount >= 5 ? now + 5 * 60_000 : 0,
+            firstAt: cur.firstAt,
+          });
           throw new OnlineHttpError(403, 'Invalid host recovery code.');
         }
+        this.recoveryFailures.delete(roomId);
         const prevHostName = room.hostName;
         for (const p of room.presences) {
           p.isHost = p.playerId === playerId;
         }
         room.hostPlayerId = playerId;
         room.hostName = actorPresence.name;
+        room.hostRecoveryCodeHash = sha256Hex(generateRecoveryCode());
         addAuditEvent(
           room,
           'host-transferred',
@@ -2223,8 +2294,16 @@ export class OnlineRoomManager {
 
     let changed = false;
 
-    for (const room of this.rooms.values()) {
-      if (room.status === 'closed') continue;
+    for (const [roomId, room] of this.rooms.entries()) {
+      if (room.status === 'closed') {
+        const closedAt = room.endedAt ?? room.lastActivityAt;
+        if (now - closedAt > 24 * 60 * 60_000) {
+          this.rooms.delete(roomId);
+          this.recoveryFailures.delete(roomId);
+          changed = true;
+        }
+        continue;
+      }
 
       const disconnectedNames: string[] = [];
       for (const p of room.presences) {

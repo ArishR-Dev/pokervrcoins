@@ -155,6 +155,9 @@ export function distributeChipsFromBank(
     return next;
   }
 
+  if (!Number.isFinite(amount)) {
+    throw new Error('Distribution amount must be a valid finite number.');
+  }
   const cleanAmount = Math.round(amount);
   if (cleanAmount <= 0) throw new Error('Distribution amount must be greater than zero.');
 
@@ -265,6 +268,9 @@ export function collectChipsToBank(
     player.chipInventory = subtractInventory(player.chipInventory, movedInv, denoms);
     next.bankInventory = addInventory(next.bankInventory, movedInv, denoms);
   } else {
+    if (!Number.isFinite(amount)) {
+      throw new Error('Collection amount must be a valid finite number.');
+    }
     cleanAmount = Math.round(amount);
     if (cleanAmount <= 0) throw new Error('Collection amount must be greater than zero.');
     if (player.balance < cleanAmount) {
@@ -358,6 +364,9 @@ export function transferChipsBetweenPlayers(
     sender.chipInventory = subtractInventory(sender.chipInventory, movedInv, denoms);
     recipient.chipInventory = addInventory(recipient.chipInventory, movedInv, denoms);
   } else {
+    if (!Number.isFinite(amount)) {
+      throw new Error('Transfer amount must be a valid finite number.');
+    }
     cleanAmount = Math.round(amount);
     if (cleanAmount <= 0) throw new Error('Transfer amount must be greater than zero.');
     if (sender.balance < cleanAmount) {

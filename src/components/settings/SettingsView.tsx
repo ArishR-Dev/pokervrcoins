@@ -67,7 +67,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Customize table audio, animations, theme, chip designs, default blinds, and local JSON backups.
           </p>
         </div>
-        <PWAInstallButton />
+        <PWAInstallButton alwaysShowInMenu />
       </div>
 
       {/* Audio, Animations & Theme */}

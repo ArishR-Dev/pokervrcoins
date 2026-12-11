@@ -316,48 +316,14 @@ export default function App() {
         await saveAllPlayers(result.updatedPlayers);
         await saveActiveGame(null);
 
-        if (reason === 'inactivity-2h') {
-          notify({
-            type: 'info',
-            title: 'Session automatically closed',
-            description:
-              'Your session was closed after 2 hours of inactivity. Your game history and chip records have been saved.',
-            dedupeKey: `auto-closed:${result.summary.id}`,
-          });
-        } else {
+        if (reason !== 'inactivity-2h') {
           soundEngine.play('win');
-          notify({
-            type: 'success',
-            title: 'Session completed',
-            description:
-              'Your poker session has ended successfully. Final results are available in Game History.',
-            dedupeKey: `manual-closed:${result.summary.id}`,
-          });
         }
-
-        if (result.unfinishedHandRefunded) {
-          notify({
-            type: 'info',
-            title: 'Hand marked as abandoned',
-            description: `Unfinished hand chips (${formatChips(
-              result.refundedTotal
-            )}) were returned to contributors without declaring a winner.`,
-            dedupeKey: `hand-abandoned:${result.summary.id}`,
-          });
-        }
-      } catch (err) {
+      } catch {
         closingSessionIdsRef.current.delete(targetGame.id);
-        notify({
-          type: 'error',
-          title: 'Session closure failed',
-          description:
-            err instanceof Error
-              ? err.message
-              : 'Unable to save final session records to IndexedDB.',
-        });
       }
     },
-    [notify]
+    []
   );
 
   const connectToOnlineRoom = useCallback(
@@ -491,25 +457,8 @@ export default function App() {
             void removeOnlineCredential(roomId).catch(() => {});
             setActiveSection('dashboard');
 
-            if (closureReason === 'inactivity-2h') {
-              notify({
-                type: 'info',
-                title: 'Online session closed due to inactivity',
-                description: 'All chip balances, hand logs, and room ledger were preserved in Game History.',
-                dedupeKey: `online-closed:${summary.id}`,
-              });
-            } else {
+            if (closureReason !== 'inactivity-2h') {
               soundEngine.play('win');
-            }
-            if (unfinishedHandRefunded) {
-              notify({
-                type: 'info',
-                title: 'Hand marked as abandoned',
-                description: `Unfinished pot chips (${formatChips(
-                  refundedTotal
-                )}) were returned to contributors.`,
-                dedupeKey: `online-abandoned:${summary.id}`,
-              });
             }
           },
           onError: (code, message) => {
@@ -594,23 +543,6 @@ export default function App() {
                 refundedTotal: result.refundedTotal,
               });
               setLoading(false);
-              notify({
-                type: 'info',
-                title: 'Session automatically closed',
-                description:
-                  'Your session was closed after 2 hours of inactivity. Your game history and chip records have been saved.',
-                dedupeKey: `startup-auto-closed:${result.summary.id}`,
-              });
-              if (result.unfinishedHandRefunded) {
-                notify({
-                  type: 'info',
-                  title: 'Hand marked as abandoned',
-                  description: `Unfinished hand chips (${formatChips(
-                    result.refundedTotal
-                  )}) were safely returned to contributors.`,
-                  dedupeKey: `startup-abandoned:${result.summary.id}`,
-                });
-              }
               return;
             } catch {
               closingSessionIdsRef.current.delete(data.activeGame.id);
@@ -808,17 +740,8 @@ export default function App() {
   const requestEndSession = useCallback(() => {
     const current = activeGameRef.current;
     if (!current) return;
-    const activeCheck = hasUnfinishedActiveHand(current);
-    if (activeCheck.isActive) {
-      notify({
-        type: 'warning',
-        title: 'Unfinished hand warning',
-        description: `Hand #${activeCheck.handNumber} is in progress. Ending now will return pot chips without choosing a winner.`,
-        dedupeKey: `unfinished-warning:${activeCheck.handNumber}`,
-      });
-    }
     setEndSessionConfirmOpen(true);
-  }, [notify]);
+  }, []);
 
   const handleNavigate = (section: AppSection) => {
     if ((section === 'table' || section === 'bank' || section === 'pots') && !activeGame) {
@@ -931,11 +854,6 @@ export default function App() {
         }
         await removeOnlineCredential(cred.roomId);
         setSavedOnlineCreds((prev) => prev.filter((c) => c.roomId !== cred.roomId));
-        notify({
-          type: 'info',
-          title: 'Session already completed',
-          description: 'That online table has ended. View the saved summary in Game History.',
-        });
         return;
       }
       setPendingInvite(null);
@@ -1057,13 +975,6 @@ export default function App() {
     );
     soundEngine.play('chip');
     setActiveSection('table');
-    notify({
-      type: 'success',
-      title: 'Session started successfully',
-      description: `Seated ${withActivity.players.length} players with ${formatChips(
-        withActivity.bettingConfig.smallBlind
-      )}/${formatChips(withActivity.bettingConfig.bigBlind)} blinds.`,
-    });
   };
 
   const handleUpdateActiveGame = (
@@ -1110,14 +1021,6 @@ export default function App() {
     }
 
     soundEngine.play('win');
-    notify({
-      type: 'success',
-      title: 'Chips distributed successfully',
-      description: `Hand #${handRecord.handNumber} awarded ${formatChips(
-        handRecord.totalPot
-      )} chips.`,
-      dedupeKey: `hand-payout:${handRecord.handNumber}`,
-    });
 
     const bustedPlayers = withActivity.players.filter(
       (p) => p.balance === 0 && !p.voluntarySitOut
@@ -1604,13 +1507,7 @@ export default function App() {
         destructive={Boolean(onlineHandInspection?.isActive)}
         onConfirm={() => {
           setEndOnlineRoomConfirmOpen(false);
-          void handleSendOnlineAction({ kind: 'host-end-session' }).catch((err) =>
-            notify({
-              type: 'error',
-              title: 'Session closure failed',
-              description: err instanceof Error ? err.message : 'Unable to end online room.',
-            })
-          );
+          void handleSendOnlineAction({ kind: 'host-end-session' }).catch(() => {});
         }}
         onCancel={() => setEndOnlineRoomConfirmOpen(false)}
       />

@@ -245,7 +245,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             )}
 
             <div className="pt-4 border-t border-[var(--border-subtle)]">
-              <PWAInstallButton />
+              <PWAInstallButton variant="menu-row" />
             </div>
           </aside>
         </div>

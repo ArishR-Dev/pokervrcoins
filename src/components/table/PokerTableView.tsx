@@ -66,6 +66,7 @@ import { MidGamePlayersModal } from './MidGamePlayersModal';
 import { PlayerBettingZone } from './PlayerBettingZone';
 import { RotatedSeatFrame } from './RotatedSeatFrame';
 import { ShowdownModal } from './ShowdownModal';
+import { WinnerCelebrationOverlay } from './WinnerCelebrationOverlay';
 import { MobilePokerTableView } from '../mobile/MobilePokerTableView';
 
 
@@ -1736,6 +1737,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
           renderRotatedSeat={renderRotatedSeat}
         />
         {renderFlyingChipsOverlay()}
+        <WinnerCelebrationOverlay game={game} settings={settings} />
         {renderModals()}
       </>
     );
@@ -2268,6 +2270,7 @@ export const PokerTableView: React.FC<PokerTableViewProps> = ({
         </AnimatePresence>
       </div>
 
+      <WinnerCelebrationOverlay game={game} settings={settings} />
       {renderModals()}
     </div>
   );

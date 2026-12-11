@@ -378,7 +378,8 @@ export const ShowdownModal: React.FC<ShowdownModalProps> = ({
                               max={pot.amount}
                               value={sel.customAmounts[pid] ?? 0}
                               onChange={(e) => {
-                                const v = Math.max(0, Math.round(Number(e.target.value)));
+                                const raw = Number(e.target.value);
+                                const v = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
                                 updateSelection(pot.id, (prev) => ({
                                   ...prev,
                                   customAmounts: { ...prev.customAmounts, [pid]: v },

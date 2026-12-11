@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
@@ -8,9 +9,14 @@ import {
   WsClientMessage,
   WsServerMessage,
 } from '../src/types/poker';
-import { attachOnlineApi } from './onlineApp';
+import { attachOnlineApi, isAllowedCorsOrigin } from './onlineApp';
 import { OnlineHttpError, OnlineRoomManager, ServerOnlineRoom } from './onlineManager';
-import { checkRedisHealth, hasRemoteStateStore, loadRemoteOnlineState } from './onlineStore';
+import {
+  checkRedisHealth,
+  hasRemoteStateStore,
+  loadRemoteOnlineState,
+  saveRemoteOnlineState,
+} from './onlineStore';
 
 interface BoundSocketMeta {
   ws: WebSocket;
@@ -28,26 +34,43 @@ function sendWs(ws: WebSocket, msg: WsServerMessage): void {
 export async function startServer(): Promise<void> {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
-  const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
+  const isDevCommand = process.env.npm_lifecycle_event === 'dev';
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    process.env.npm_lifecycle_event === 'start' ||
+    Boolean(process.env.RENDER) ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
+    Boolean(process.env.FLY_APP_NAME) ||
+    (!isDevCommand && hasDistBuild && process.env.DISABLE_HMR !== 'true');
 
   const manager = new OnlineRoomManager();
-  if (hasRemoteStateStore()) {
-    const health = await checkRedisHealth();
-    if (health.ok) {
-      console.log(`[CHIPORA Server] ✓ ${health.message}`);
-      const remoteState = await loadRemoteOnlineState().catch((err) => {
-        console.error('[CHIPORA Server] FATAL: Failed to load online rooms from Upstash Redis on startup:', err);
-        process.exit(1);
-      });
-      if (remoteState) {
-        manager.hydrateFromState(remoteState, true);
-        console.log(`[CHIPORA Server] Loaded ${Object.keys(remoteState.rooms).length} active online room(s) from Upstash Redis.`);
-      }
-    } else {
-      console.error(`[CHIPORA Server] FATAL: Upstash Redis connection failed: ${health.message}`);
-      process.exit(1);
-    }
-  } else {
+
+  // Start optional Upstash Redis hydration asynchronously so the HTTP server binds $PORT immediately
+  let remoteHydrated = !hasRemoteStateStore();
+  const remoteHydrationPromise: Promise<void> = hasRemoteStateStore()
+    ? (async () => {
+        const health = await checkRedisHealth();
+        if (!health.ok) {
+          console.error(`[CHIPORA Server] WARNING: Upstash Redis health check failed (${health.message}). Continuing with local persistence.`);
+          return;
+        }
+        console.log(`[CHIPORA Server] ✓ ${health.message}`);
+        const remoteState = await loadRemoteOnlineState().catch((err) => {
+          console.error('[CHIPORA Server] WARNING: Failed to load online rooms from Upstash Redis on startup:', err);
+          return null;
+        });
+        if (remoteState) {
+          manager.hydrateFromState(remoteState, true);
+          console.log(`[CHIPORA Server] Loaded ${Object.keys(remoteState.rooms).length} active online room(s) from Upstash Redis.`);
+        }
+      })().finally(() => {
+        remoteHydrated = true;
+      })
+    : Promise.resolve();
+
+  if (!hasRemoteStateStore()) {
     console.warn('[CHIPORA Server] WARNING: UPSTASH_REDIS_REST_URL/TOKEN not set. Running with local storage.');
   }
 
@@ -128,6 +151,18 @@ export async function startServer(): Promise<void> {
   };
 
   attachOnlineApi(app, manager, {
+    beforeRequest: async () => {
+      if (!remoteHydrated) {
+        await remoteHydrationPromise;
+      }
+    },
+    afterMutation: hasRemoteStateStore()
+      ? async () => {
+          await saveRemoteOnlineState(manager.exportState()).catch((err) => {
+            console.error('[CHIPORA Server] Failed to sync room mutation to Upstash Redis:', err);
+          });
+        }
+      : undefined,
     broadcastRoomState,
     broadcastRoomClosed,
   });
@@ -145,7 +180,6 @@ export async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) {
@@ -156,18 +190,55 @@ export async function startServer(): Promise<void> {
     });
   }
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+  wss.on('error', (err) => {
+    console.error('[CHIPORA WS] WebSocketServer error:', err.message);
+  });
+
   server.on('upgrade', (request, socket, head) => {
-    const pathname = new URL(request.url || '/', 'http://localhost').pathname;
+    socket.on('error', () => {
+      // Ignore abrupt client socket resets during upgrade
+    });
+    let pathname = '/';
+    try {
+      pathname = new URL(request.url || '/', 'http://localhost').pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
+
     if (pathname === '/ws') {
+      const origin = request.headers.origin;
+      if (typeof origin === 'string' && origin.length > 0 && !isAllowedCorsOrigin(origin, request)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
+      return;
+    }
+
+    if (isProd) {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
     }
   });
 
   wss.on('connection', (ws: WebSocket) => {
     let bound: BoundSocketMeta | null = null;
+
+    ws.on('error', (err) => {
+      console.warn('[CHIPORA WS] Client socket error:', err.message);
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        try {
+          ws.terminate();
+        } catch {
+          // ignore
+        }
+      }
+    });
 
     const authTimeout = setTimeout(() => {
       if (!bound && ws.readyState === WebSocket.OPEN) {
@@ -176,13 +247,17 @@ export async function startServer(): Promise<void> {
       }
     }, 10_000);
 
-    ws.on('message', (raw) => {
+    ws.on('message', async (raw) => {
       let msg: WsClientMessage;
       try {
         msg = JSON.parse(String(raw)) as WsClientMessage;
       } catch {
         sendWs(ws, { type: 'error', code: 'BAD_JSON', message: 'Malformed JSON payload.' });
         return;
+      }
+
+      if (!remoteHydrated) {
+        await remoteHydrationPromise;
       }
 
       if (msg.type === 'auth') {
@@ -312,7 +387,7 @@ export async function startServer(): Promise<void> {
   });
 
   // Periodic sweep for stale heartbeats and 2-hour room-wide inactivity
-  setInterval(() => {
+  const sweepTimer = setInterval(() => {
     const sweep = manager.sweepRooms(Date.now());
     for (const item of sweep.stalePresenceRooms) {
       broadcastRoomState(item.room, {
@@ -346,10 +421,28 @@ export async function startServer(): Promise<void> {
     }
   }, 15_000);
 
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', (err) => {
+      clearInterval(sweepTimer);
+      reject(err);
+    });
     server.listen(port, '0.0.0.0', () => {
-      console.log(`CHIPORA server running on http://0.0.0.0:${port} (ws: /ws)`);
+      console.log(
+        `CHIPORA server running on http://0.0.0.0:${port} (mode: ${isProd ? 'production' : 'development'}, ws: /ws)`
+      );
       resolve();
     });
   });
+
+  const shutdown = () => {
+    clearInterval(sweepTimer);
+    wss.close();
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }

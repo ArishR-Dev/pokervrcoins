@@ -38,6 +38,11 @@
           }
         } catch (_) {}
       })();
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__chiporaDeferredPrompt = e;
+        window.dispatchEvent(new Event('chipora-pwa-prompt-ready'));
+      });
     </script>
   </head>
   <body>

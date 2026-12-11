@@ -250,24 +250,101 @@ export async function exportVaultBackup(): Promise<PokerVaultBackup> {
   };
 }
 
+function sanitizePlainJson<T>(input: T): T {
+  if (Array.isArray(input)) {
+    return input.map((item) => sanitizePlainJson(item)) as unknown as T;
+  }
+  if (input && typeof input === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      out[k] = sanitizePlainJson(v);
+    }
+    return out as T;
+  }
+  return input;
+}
+
+function isFiniteNonNegInt(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0;
+}
+
 export function validateBackupPayload(raw: unknown): PokerVaultBackup {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Invalid backup file: expected JSON object.');
   }
-  const obj = raw as Record<string, unknown>;
-  if (!Array.isArray(obj.players) || !Array.isArray(obj.history) || !obj.settings) {
+  const obj = sanitizePlainJson(raw as Record<string, unknown>);
+  if (!Array.isArray(obj.players) || !Array.isArray(obj.history) || !obj.settings || typeof obj.settings !== 'object' || Array.isArray(obj.settings)) {
     throw new Error('Backup file is missing required CHIPORA collections.');
   }
-  if (obj.activeGame !== null && obj.activeGame !== undefined) {
-    const g = obj.activeGame as ActiveGame;
-    if (!g.id || !Array.isArray(g.players) || g.players.length < 2) {
-      throw new Error('Backup contains an invalid active game state.');
+
+  for (const p of obj.players) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) {
+      throw new Error('Backup contains a malformed player profile.');
     }
-    const invalidBal = g.players.some((p) => typeof p.balance !== 'number' || p.balance < 0);
-    if (invalidBal) {
-      throw new Error('Backup rejected: negative player balances are not permitted.');
+    const rec = p as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim() || typeof rec.name !== 'string' || !rec.name.trim()) {
+      throw new Error('Backup contains a player profile missing an ID or name.');
+    }
+    if (
+      (rec.gamesPlayed !== undefined && !isFiniteNonNegInt(rec.gamesPlayed)) ||
+      (rec.handsWon !== undefined && !isFiniteNonNegInt(rec.handsWon)) ||
+      (rec.totalNetWinnings !== undefined && (typeof rec.totalNetWinnings !== 'number' || !Number.isFinite(rec.totalNetWinnings)))
+    ) {
+      throw new Error('Backup contains invalid player statistics.');
     }
   }
+
+  for (const h of obj.history) {
+    if (!h || typeof h !== 'object' || Array.isArray(h)) {
+      throw new Error('Backup contains a malformed history record.');
+    }
+    const rec = h as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) {
+      throw new Error('Backup contains a history record missing an ID.');
+    }
+  }
+
+  if (obj.activeGame !== null && obj.activeGame !== undefined) {
+    const g = obj.activeGame as ActiveGame;
+    if (!g || typeof g !== 'object' || Array.isArray(g) || !g.id || !Array.isArray(g.players) || g.players.length < 2 || g.players.length > 8) {
+      throw new Error('Backup contains an invalid active game state.');
+    }
+    if (!Array.isArray(g.denominations) || g.denominations.length === 0) {
+      throw new Error('Backup active game is missing chip denominations.');
+    }
+    const seenDenomIds = new Set<string>();
+    const seenDenomVals = new Set<number>();
+    for (const d of g.denominations) {
+      if (!d || typeof d.id !== 'string' || !d.id.trim() || typeof d.value !== 'number' || !Number.isFinite(d.value) || d.value <= 0) {
+        throw new Error('Backup active game contains invalid chip denominations.');
+      }
+      if (seenDenomIds.has(d.id) || seenDenomVals.has(d.value)) {
+        throw new Error('Backup active game contains duplicate chip denominations.');
+      }
+      seenDenomIds.add(d.id);
+      seenDenomVals.add(d.value);
+    }
+    if (!isFiniteNonNegInt(g.bankBalance) || !isFiniteNonNegInt(g.totalChipSupply)) {
+      throw new Error('Backup active game contains invalid bank or chip supply totals.');
+    }
+    const invalidPlayer = g.players.some(
+      (p) =>
+        !p ||
+        typeof p.profileId !== 'string' ||
+        !p.profileId.trim() ||
+        typeof p.name !== 'string' ||
+        !p.name.trim() ||
+        !isFiniteNonNegInt(p.balance) ||
+        !isFiniteNonNegInt(p.startingStack) ||
+        !isFiniteNonNegInt(p.currentRoundBet) ||
+        !isFiniteNonNegInt(p.totalHandContribution)
+    );
+    if (invalidPlayer) {
+      throw new Error('Backup rejected: active game contains invalid or negative player balances.');
+    }
+  }
+
   const rawSettings = obj.settings as Partial<AppSettings>;
   const importedTheme =
     rawSettings?.theme === 'light' ||
@@ -275,9 +352,19 @@ export function validateBackupPayload(raw: unknown): PokerVaultBackup {
     rawSettings?.theme === 'celestial'
       ? rawSettings.theme
       : DEFAULT_SETTINGS.theme;
+
+  const validDenoms =
+    Array.isArray(rawSettings.defaultDenominations) &&
+    rawSettings.defaultDenominations.length > 0 &&
+    rawSettings.defaultDenominations.every(
+      (d) => d && typeof d.id === 'string' && typeof d.value === 'number' && Number.isFinite(d.value) && d.value > 0
+    )
+      ? rawSettings.defaultDenominations
+      : DEFAULT_SETTINGS.defaultDenominations;
+
   return {
     version: CURRENT_GAME_SCHEMA_VERSION,
-    exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : Date.now(),
+    exportedAt: typeof obj.exportedAt === 'number' && Number.isFinite(obj.exportedAt) ? obj.exportedAt : Date.now(),
     players: obj.players as PlayerProfile[],
     activeGame: obj.activeGame ? migrateGameToCurrentSchema(obj.activeGame as ActiveGame) : null,
     history: obj.history as CompletedGameSummary[],
@@ -285,6 +372,31 @@ export function validateBackupPayload(raw: unknown): PokerVaultBackup {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
       theme: importedTheme,
+      defaultDenominations: validDenoms,
+      defaultStartingStack:
+        typeof rawSettings.defaultStartingStack === 'number' &&
+        Number.isFinite(rawSettings.defaultStartingStack) &&
+        rawSettings.defaultStartingStack > 0
+          ? Math.round(rawSettings.defaultStartingStack)
+          : DEFAULT_SETTINGS.defaultStartingStack,
+      defaultSmallBlind:
+        typeof rawSettings.defaultSmallBlind === 'number' &&
+        Number.isFinite(rawSettings.defaultSmallBlind) &&
+        rawSettings.defaultSmallBlind >= 0
+          ? Math.round(rawSettings.defaultSmallBlind)
+          : DEFAULT_SETTINGS.defaultSmallBlind,
+      defaultBigBlind:
+        typeof rawSettings.defaultBigBlind === 'number' &&
+        Number.isFinite(rawSettings.defaultBigBlind) &&
+        rawSettings.defaultBigBlind >= 0
+          ? Math.round(rawSettings.defaultBigBlind)
+          : DEFAULT_SETTINGS.defaultBigBlind,
+      defaultAnte:
+        typeof rawSettings.defaultAnte === 'number' &&
+        Number.isFinite(rawSettings.defaultAnte) &&
+        rawSettings.defaultAnte >= 0
+          ? Math.round(rawSettings.defaultAnte)
+          : DEFAULT_SETTINGS.defaultAnte,
     },
   };
 }

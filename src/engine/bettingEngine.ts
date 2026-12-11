@@ -304,6 +304,9 @@ function movePlayerChipsToPot(
   explicitItems?: ChipCountItem[]
 ): LedgerTransaction['chipItems'] {
   const denoms = next.denominations;
+  if (!Number.isFinite(amount)) {
+    throw new Error('Bet amount must be a finite number.');
+  }
   const cleanAmount = Math.round(amount);
   if (cleanAmount <= 0) return undefined;
 
@@ -359,6 +362,9 @@ function refundPotChipsToPlayer(
   amount: number
 ): LedgerTransaction['chipItems'] {
   const denoms = next.denominations;
+  if (!Number.isFinite(amount)) {
+    throw new Error('Refund amount must be a finite number.');
+  }
   const cleanAmount = Math.round(amount);
   if (cleanAmount <= 0) return undefined;
 
@@ -738,6 +744,9 @@ export function applyBettingAction(
 
   if (action === 'bet') {
     if (!limits.canBet) throw new Error('Cannot open betting — a bet already exists this round.');
+    if (amountInput !== undefined && !Number.isFinite(amountInput)) {
+      throw new Error('Bet amount must be a valid finite number.');
+    }
     const betAmount = Math.round(amountInput ?? limits.minBet);
     if (betAmount < limits.minBet || betAmount > limits.maxBet) {
       throw new Error(`Bet must be between ${limits.minBet} and ${limits.maxBet}.`);
@@ -786,6 +795,9 @@ export function applyBettingAction(
 
   if (action === 'raise') {
     if (!limits.canRaise) throw new Error('Raising is not available right now.');
+    if (amountInput !== undefined && !Number.isFinite(amountInput)) {
+      throw new Error('Raise total must be a valid finite number.');
+    }
     const raiseTo = Math.round(amountInput ?? limits.minRaiseTo);
     if (raiseTo < limits.minRaiseTo || raiseTo > limits.maxRaiseTo) {
       throw new Error(`Raise total must be between ${limits.minRaiseTo} and ${limits.maxRaiseTo}.`);

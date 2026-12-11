@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Crown, Eye, EyeOff, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import { Check, Crown, Eye, EyeOff, RotateCcw, Trash2, Trophy, Undo2 } from 'lucide-react';
 import { BettingActionType, ValidActionLimits } from '../../engine/bettingEngine';
 import {
   computeInventoryTotal,
@@ -246,12 +246,26 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
       (game.bettingConfig.bigBlind > 0 && !player.postedBlind) ||
       (game.bettingConfig.ante > 0 && !player.postedAnte));
 
+  const lastCompletedHand =
+    game.phase === 'hand-complete' ? game.completedHands[game.completedHands.length - 1] : undefined;
+  const handWonAmount = useMemo(() => {
+    if (!lastCompletedHand || lastCompletedHand.handNumber !== game.handNumber) return 0;
+    return lastCompletedHand.payouts
+      .filter((p) => p.playerId === player.profileId && p.amount > 0)
+      .reduce((sum, p) => sum + p.amount, 0);
+  }, [lastCompletedHand, game.handNumber, player.profileId]);
+  const isHandWinner = handWonAmount > 0;
+
   const containerStateClasses = isTargeted
     ? isHoveredValid
       ? 'border-emerald-400 bg-emerald-950/50 ring-2 ring-emerald-400/60'
       : 'border-red-400 bg-red-950/45 ring-2 ring-red-400/60'
     : canAcceptDrop
     ? 'border-[var(--gold-accent)] bg-[var(--gold-accent)]/12 ring-1 ring-[var(--gold-accent)]/40'
+    : isHandWinner
+    ? settings.theme === 'celestial'
+      ? 'border-sky-200/75 bg-[var(--bg-surface)] ring-2 ring-sky-200/55 shadow-[0_0_28px_-6px_rgba(186,230,253,0.55)]'
+      : 'border-[#F0D57B] bg-[var(--bg-surface)] ring-2 ring-[#D4AF37]/65 shadow-[0_0_28px_-6px_rgba(212,175,55,0.55)]'
     : isTurn && isBettingActive
     ? 'border-[var(--gold-bright)] bg-[var(--bg-surface)] ring-2 ring-[var(--gold-accent)]/50 shadow-xl'
     : player.status === 'folded' || player.status === 'sitting-out'
@@ -288,6 +302,12 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             </span>
             {isHostBadge && (
               <Crown className="w-3 h-3 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
+            )}
+            {isHandWinner && (
+              <span className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-bold bg-[var(--gold-accent)]/20 text-[var(--gold-bright)] border border-[var(--gold-accent)]/45 shrink-0">
+                <Trophy className="w-2.5 h-2.5" />
+                +{formatChips(handWonAmount)}
+              </span>
             )}
             {!onlineConnected && (
               <span className="text-[9px] font-semibold text-amber-400 shrink-0">Offline</span>
@@ -500,6 +520,12 @@ export const PlayerBettingZone: React.FC<PlayerBettingZoneProps> = ({
             </h2>
             {isHostBadge && (
               <Crown className="w-3.5 h-3.5 text-[var(--gold-accent)] shrink-0" aria-label="Room host" />
+            )}
+            {isHandWinner && (
+              <span className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-[var(--gold-accent)]/20 text-[var(--gold-bright)] border border-[var(--gold-accent)]/45 shrink-0">
+                <Trophy className="w-3 h-3" />
+                <span>Won +{formatChips(handWonAmount)}</span>
+              </span>
             )}
             {!onlineConnected && (
               <span className="rounded bg-amber-500/15 border border-amber-500/35 px-1 py-0.5 text-[9px] font-semibold text-amber-400 shrink-0">

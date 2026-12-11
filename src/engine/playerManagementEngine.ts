@@ -143,6 +143,9 @@ export function addPlayerToTable(
     throw new Error(`A player named "${profile.name}" is already at the table.`);
   }
 
+  if (!Number.isFinite(buyInAmount)) {
+    throw new Error('Buy-in amount must be a valid finite number.');
+  }
   const cleanBuyIn = Math.round(buyInAmount);
   if (cleanBuyIn <= 0) {
     throw new Error('Buy-in amount must be greater than zero.');

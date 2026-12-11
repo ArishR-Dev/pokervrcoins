@@ -1003,7 +1003,10 @@ export const ChipBankView: React.FC<ChipBankViewProps> = ({
                     type="number"
                     min={1}
                     value={amount}
-                    onChange={(e) => setAmount(Math.max(1, Math.round(Number(e.target.value))))}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      setAmount(Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 1);
+                    }}
                     className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 font-mono-tabular text-sm font-bold text-[var(--text-primary)]"
                   />
                   <div className="mt-2 flex flex-wrap gap-1.5">

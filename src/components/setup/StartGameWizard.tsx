@@ -140,8 +140,10 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
   };
 
   const handleAddDenomination = () => {
-    const val = Math.round(Number(newChipValue));
-    if (!val || val <= 0) return;
+    const rawVal = Number(newChipValue);
+    if (!Number.isFinite(rawVal)) return;
+    const val = Math.round(rawVal);
+    if (val <= 0 || val > 1_000_000_000) return;
     if (denominations.some((d) => d.value === val)) return;
     setDenominations((prev) =>
       [
@@ -186,8 +188,13 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
     }
 
     const sortedDenoms = [...denominations].sort((a, b) => a.value - b.value);
+    const rawMaxRaises = Number(maxRaisesPerRound);
     const parsedMaxRaises =
-      maxRaisesPerRound.trim() === '' ? null : Math.max(1, Math.round(Number(maxRaisesPerRound)));
+      maxRaisesPerRound.trim() === '' || !Number.isFinite(rawMaxRaises)
+        ? null
+        : Math.max(1, Math.min(100, Math.round(rawMaxRaises)));
+
+    const cleanRounds = rounds.map((r) => r.trim()).filter(Boolean);
 
     const bettingConfig: BettingConfig = {
       format: bettingFormat,
@@ -198,7 +205,7 @@ export const StartGameWizard: React.FC<StartGameWizardProps> = ({
       fixedBetBig: Math.max(1, Math.round(fixedBetBig)),
       minRaiseIncrement: Math.max(1, Math.round(minRaiseIncrement || bigBlind || 1)),
       maxRaisesPerRound: parsedMaxRaises,
-      rounds: rounds.length > 0 ? rounds : ['Betting Round 1'],
+      rounds: cleanRounds.length > 0 ? cleanRounds : ['Betting Round 1'],
     };
 
     const gameId = generateId('game');

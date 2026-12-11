@@ -73,13 +73,27 @@ export function getStoreModeLabel(): string {
   return process.env.VERCEL ? 'ephemeral-tmp' : 'local-file';
 }
 
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function checkRedisHealth(): Promise<{ ok: boolean; message: string }> {
   const client = getRedisClient();
   if (!client) {
     return { ok: false, message: 'Upstash Redis environment variables (UPSTASH_REDIS_REST_URL / TOKEN) are not configured.' };
   }
   try {
-    const pong = await client.ping();
+    const pong = await withTimeout(client.ping(), 5000, 'Upstash Redis ping');
     const ok = String(pong).toUpperCase() === 'PONG';
     return {
       ok,
@@ -128,7 +142,7 @@ export async function loadRemoteOnlineState(): Promise<PersistedOnlineState | nu
   const client = getRedisClient();
   if (!client) return null;
   try {
-    const raw = await client.get<string>(REMOTE_STATE_KEY);
+    const raw = await withTimeout(client.get<string>(REMOTE_STATE_KEY), 6000, 'Upstash Redis load');
     if (!raw) {
       return { version: 2, rooms: {}, history: [] };
     }

@@ -68,6 +68,7 @@ import { MakeChangeModal } from './../table/MakeChangeModal';
 import { PlayerBettingZone } from './../table/PlayerBettingZone';
 import { RotatedSeatFrame } from './../table/RotatedSeatFrame';
 import { ShowdownModal } from './../table/ShowdownModal';
+import { WinnerCelebrationOverlay } from './../table/WinnerCelebrationOverlay';
 import { MobileOnlineTableView } from '../mobile/MobileOnlineTableView';
 
 
@@ -1779,12 +1780,13 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                             type="number"
                             min={1}
                             value={rebuyAmt}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const raw = Number(e.target.value);
                               setRebuyAmounts((prev) => ({
                                 ...prev,
-                                [tp.profileId]: Math.max(1, Number(e.target.value)),
-                              }))
-                            }
+                                [tp.profileId]: Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 1,
+                              }));
+                            }}
                             className="w-24 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono-tabular"
                           />
                           <button
@@ -1878,7 +1880,10 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
                       type="number"
                       min={1}
                       value={bankAmount}
-                      onChange={(e) => setBankAmount(Math.max(1, Number(e.target.value)))}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        setBankAmount(Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 1);
+                      }}
                       className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-tabular"
                     />
                     <button
@@ -2093,6 +2098,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
           onError={(msg) => onNotify({ type: 'warning', title: 'Table notice', description: msg })}
         />
         {renderFlyingChipsOverlay()}
+        <WinnerCelebrationOverlay game={game} settings={settings} />
         {renderOnlineModals()}
       </>
     );
@@ -2538,6 +2544,7 @@ export const OnlineTableView: React.FC<OnlineTableViewProps> = ({
         </AnimatePresence>
       </div>
 
+      <WinnerCelebrationOverlay game={game} settings={settings} />
       {renderOnlineModals()}
     </div>
   );

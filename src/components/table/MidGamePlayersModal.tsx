@@ -302,9 +302,10 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
                           type="number"
                           min={1}
                           value={rebuyAmount}
-                          onChange={(e) =>
-                            setRebuyAmount(Math.max(1, Math.round(Number(e.target.value))))
-                          }
+                          onChange={(e) => {
+                            const raw = Number(e.target.value);
+                            setRebuyAmount(Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 1);
+                          }}
                           className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono-tabular text-xs font-bold text-[var(--text-primary)]"
                         />
                         <button
@@ -394,9 +395,10 @@ export const MidGamePlayersModal: React.FC<MidGamePlayersModalProps> = ({
                       type="number"
                       min={1}
                       value={buyInAmount}
-                      onChange={(e) =>
-                        setBuyInAmount(Math.max(1, Math.round(Number(e.target.value))))
-                      }
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        setBuyInAmount(Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 1);
+                      }}
                       className="w-36 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-xs font-bold text-[var(--text-primary)]"
                     />
                   </div>

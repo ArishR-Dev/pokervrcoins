@@ -415,9 +415,28 @@ export const MobilePokerTableView: React.FC<MobilePokerTableViewProps> = ({
     );
   };
 
-  // Opponents for 3–8 player mobile table
+  // Opponents for 3–8 player mobile table, ordered clockwise starting after dockPlayer
   const dockPlayer = activePlayer ?? sortedPlayers[0] ?? null;
-  const otherPlayers = sortedPlayers.filter((p) => p.profileId !== dockPlayer?.profileId);
+  const dockIdx = dockPlayer
+    ? sortedPlayers.findIndex((p) => p.profileId === dockPlayer.profileId)
+    : -1;
+  const otherPlayers =
+    dockIdx >= 0
+      ? [...sortedPlayers.slice(dockIdx + 1), ...sortedPlayers.slice(0, dockIdx)]
+      : sortedPlayers.filter((p) => p.profileId !== dockPlayer?.profileId);
+
+  const opponentsGridClass =
+    otherPlayers.length <= 1
+      ? 'grid grid-cols-1 gap-1.5'
+      : otherPlayers.length === 2
+      ? 'grid grid-cols-2 gap-1.5'
+      : otherPlayers.length === 3
+      ? 'grid grid-cols-3 gap-1.5'
+      : otherPlayers.length === 4
+      ? 'grid grid-cols-2 min-[460px]:grid-cols-4 gap-1.5'
+      : otherPlayers.length <= 6
+      ? 'grid grid-cols-3 gap-1.5'
+      : 'grid grid-cols-2 min-[440px]:grid-cols-4 gap-1.5';
 
   return (
     <div className="space-y-2">
@@ -570,8 +589,8 @@ export const MobilePokerTableView: React.FC<MobilePokerTableViewProps> = ({
         >
           {/* Left / Top Column: Opponent Seats Strip + Emerald Felt Center */}
           <div className="space-y-2 min-w-0">
-            {/* Horizontal Scrollable Opponent Seats Strip */}
-            <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
+            {/* Responsive Clockwise Opponent Seats Grid */}
+            <div className={opponentsGridClass}>
               {otherPlayers.map((p) => {
                 const isTurn = game.phase === 'betting' && game.activeSeatIndex === p.seatIndex;
                 const isDealer = game.dealerSeatIndex === p.seatIndex;
@@ -592,7 +611,7 @@ export const MobilePokerTableView: React.FC<MobilePokerTableViewProps> = ({
                     data-chip-drop-kind="player"
                     data-chip-drop-id={p.profileId}
                     data-chip-drop-label={p.name}
-                    className={`min-w-[108px] max-w-[138px] shrink-0 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
+                    className={`w-full min-w-0 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
                       isTargeted
                         ? isHoveredValid
                           ? 'border-emerald-400 bg-emerald-950/50'
