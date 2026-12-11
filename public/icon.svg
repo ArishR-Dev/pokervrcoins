@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="obsidianFelt" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#14452F"/>
+      <stop offset="100%" stop-color="#090D0B"/>
+    </radialGradient>
+    <linearGradient id="chiporaGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F5E4AE"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#9A761D"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#obsidianFelt)"/>
+  <circle cx="256" cy="256" r="196" fill="#0F1316" stroke="url(#chiporaGold)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#chiporaGold)" stroke-width="2.5" stroke-dasharray="14 18" opacity="0.8"/>
+  <g fill="url(#chiporaGold)">
+    <rect x="245" y="48" width="22" height="24" rx="4"/>
+    <rect x="245" y="440" width="22" height="24" rx="4"/>
+    <rect x="48" y="245" width="24" height="22" rx="4"/>
+    <rect x="440" y="245" width="24" height="22" rx="4"/>
+  </g>
+  <circle cx="256" cy="256" r="120" fill="#0D3B26" stroke="url(#chiporaGold)" stroke-width="5"/>
+  <circle cx="256" cy="256" r="102" fill="none" stroke="url(#chiporaGold)" stroke-width="1.5" opacity="0.45"/>
+  <text x="256" y="294" text-anchor="middle" fill="url(#chiporaGold)" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="136">C</text>
+</svg>

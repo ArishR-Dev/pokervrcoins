@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>CHIPORA — YOUR GAME. YOUR TABLE.</title>
+    <meta name="description" content="YOUR GAME. YOUR TABLE. Private local-first poker chip bank, betting ledger, and pot manager for live tabletop play." />
+    <meta property="og:title" content="CHIPORA" />
+    <meta property="og:description" content="YOUR GAME. YOUR TABLE. Private local-first poker chip bank, betting ledger, and pot manager for live tabletop play." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0B0D0E" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CHIPORA" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('chipora_theme');
+          var root = document.documentElement;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (t === 'light') {
+            root.classList.remove('dark', 'theme-celestial');
+            if (meta) meta.setAttribute('content', '#F3F0E8');
+          } else if (t === 'celestial') {
+            root.classList.add('dark', 'theme-celestial');
+            if (meta) meta.setAttribute('content', '#040509');
+          } else {
+            root.classList.add('dark');
+            root.classList.remove('theme-celestial');
+            if (meta) meta.setAttribute('content', '#0B0D0E');
+          }
+        } catch (_) {}
+      })();
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__chiporaDeferredPrompt = e;
+        window.dispatchEvent(new Event('chipora-pwa-prompt-ready'));
+      });
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

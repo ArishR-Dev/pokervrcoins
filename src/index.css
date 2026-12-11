@@ -1,0 +1,482 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Light / Warm Club Theme */
+    --bg-canvas: #F3F0E8;
+    --bg-surface: #FAF8F3;
+    --bg-elevated: #FFFFFF;
+    --border-subtle: rgba(24, 29, 33, 0.12);
+    --text-primary: #14171A;
+    --text-secondary: #4A4E54;
+    --text-muted: #72767C;
+    --gold-accent: #B68A20;
+    --gold-bright: #D4AF37;
+    --gold-hover: #E6C665;
+    --accent-ink: #0B0D0E;
+    --chip-rim-accent: #D4AF37;
+    --chip-bevel-light: #FCE9A6;
+    --chip-bevel-mid: #D4AF37;
+    --chip-bevel-dark: #7C5C10;
+    --felt-base: #0E4A2E;
+    --felt-highlight: #16653E;
+    --felt-deep: #072919;
+    color-scheme: light;
+  }
+
+  .dark {
+    /* Sovereign Obsidian & Chiaroscuro Gold Theme (Default) */
+    --bg-canvas: #07080A;
+    --bg-surface: #0E1114;
+    --bg-elevated: #15191E;
+    --border-subtle: rgba(245, 242, 235, 0.085);
+    --text-primary: #F6F3EC;
+    --text-secondary: #B9B4A9;
+    --text-muted: #7C7971;
+    --gold-accent: #D4AF37;
+    --gold-bright: #F0D57B;
+    --gold-hover: #E6C665;
+    --accent-ink: #0B0D0E;
+    --chip-rim-accent: #D4AF37;
+    --chip-bevel-light: #FCE9A6;
+    --chip-bevel-mid: #D4AF37;
+    --chip-bevel-dark: #7C5C10;
+    --felt-base: #0A3822;
+    --felt-highlight: #135A37;
+    --felt-deep: #04190E;
+    color-scheme: dark;
+  }
+
+  .dark.theme-celestial {
+    /* CELESTIAL — Liquid Silver, Polished Chrome & Cosmic Obsidian */
+    --bg-canvas: #040509;
+    --bg-surface: #0B0E15;
+    --bg-elevated: #131824;
+    --border-subtle: rgba(226, 232, 240, 0.14);
+    --text-primary: #F8FAFC;
+    --text-secondary: #C5D0DF;
+    --text-muted: #7F8EA3;
+    --gold-accent: #DCE4F0;
+    --gold-bright: #FFFFFF;
+    --gold-hover: #F1F5F9;
+    --accent-ink: #05070B;
+    --chip-rim-accent: #E2E8F0;
+    --chip-bevel-light: #FFFFFF;
+    --chip-bevel-mid: #CBD5E1;
+    --chip-bevel-dark: #475569;
+    --felt-base: #090D16;
+    --felt-highlight: #172034;
+    --felt-deep: #03050A;
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  .theme-celestial body {
+    background-image:
+      radial-gradient(circle at 18% 12%, rgba(186, 230, 253, 0.055) 0%, transparent 42%),
+      radial-gradient(circle at 82% 8%, rgba(221, 214, 254, 0.055) 0%, transparent 38%),
+      radial-gradient(circle at 50% 90%, rgba(148, 163, 184, 0.05) 0%, transparent 50%);
+    background-attachment: fixed;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  .dark body,
+  .dark {
+    letter-spacing: 0.005em;
+  }
+}
+
+/* Temporary transition class applied briefly only during explicit theme switch */
+html.theme-transitioning,
+html.theme-transitioning body,
+html.theme-transitioning .luxury-card,
+html.theme-transitioning header,
+html.theme-transitioning nav,
+html.theme-transitioning section,
+html.theme-transitioning button {
+  transition:
+    background-color 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-shell-canvas {
+  background-color: var(--bg-canvas);
+}
+
+.theme-celestial .app-shell-canvas {
+  background-color: transparent;
+}
+
+.safe-area-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.safe-area-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-area-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Luxury Obsidian Card Surface with Crisp Top Specular Hairline */
+.luxury-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 28px -18px rgba(18, 20, 23, 0.16);
+}
+
+.dark .luxury-card {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0) 48%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 18px 40px -22px rgba(0, 0, 0, 0.72);
+}
+
+/* Celestial Liquid-Titanium Glass Surface with Prismatic Edge Reflection */
+.theme-celestial .luxury-card {
+  background-color: rgba(11, 14, 21, 0.86);
+  background-image:
+    linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.065) 0%,
+      rgba(186, 230, 253, 0.02) 32%,
+      rgba(221, 214, 254, 0.015) 68%,
+      rgba(255, 255, 255, 0.005) 100%
+    );
+  border-color: rgba(226, 232, 240, 0.16);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(186, 230, 253, 0.06),
+    0 20px 44px -22px rgba(0, 0, 0, 0.88),
+    0 0 28px -18px rgba(186, 230, 253, 0.18);
+}
+
+/* Brand Crest (Original Emerald+Gold vs Celestial Liquid Chrome) */
+.brand-crest {
+  border-color: rgba(212, 175, 55, 0.8);
+  background: linear-gradient(135deg, #135435 0%, #061D12 100%);
+  color: #F0D57B;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.theme-celestial .brand-crest {
+  border-color: rgba(241, 245, 249, 0.82);
+  background: linear-gradient(135deg, #2D3748 0%, #0D111A 52%, #1E293B 100%);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 14px -2px rgba(186, 230, 253, 0.45);
+}
+
+/* Brushed Champagne-Gold Metallic Primary CTA */
+.luxury-gold-btn {
+  background: linear-gradient(135deg, #F2D77D 0%, #D4AF37 54%, #B58D22 100%);
+  color: #08090B;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 8px 20px -8px rgba(212, 175, 55, 0.48);
+  transition:
+    filter 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.luxury-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 10px 24px -6px rgba(212, 175, 55, 0.58);
+}
+
+.luxury-gold-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Celestial Liquid Chrome Primary CTA */
+.theme-celestial .luxury-gold-btn {
+  background: linear-gradient(
+    135deg,
+    #FFFFFF 0%,
+    #E2E8F0 28%,
+    #B8C4D4 62%,
+    #EEF4FC 100%
+  );
+  color: #05070B;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(100, 116, 139, 0.35),
+    0 8px 24px -6px rgba(186, 230, 253, 0.34),
+    0 4px 12px -4px rgba(221, 214, 254, 0.2);
+}
+
+.theme-celestial .luxury-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 10px 30px -4px rgba(186, 230, 253, 0.52),
+    0 0 18px -4px rgba(221, 214, 254, 0.35);
+}
+
+/* Deep Emerald-Obsidian Secondary Action */
+.luxury-obsidian-btn {
+  background: linear-gradient(180deg, rgba(16, 56, 37, 0.62) 0%, rgba(7, 22, 15, 0.85) 100%);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  color: #E5F9EE;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 24px -12px rgba(0, 0, 0, 0.65);
+  transition:
+    filter 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.luxury-obsidian-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: rgba(52, 211, 153, 0.52);
+}
+
+.luxury-obsidian-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Celestial Smoked Chrome Secondary Action */
+.theme-celestial .luxury-obsidian-btn {
+  background: linear-gradient(
+    180deg,
+    rgba(30, 39, 56, 0.78) 0%,
+    rgba(10, 14, 23, 0.92) 100%
+  );
+  border: 1px solid rgba(203, 213, 225, 0.32);
+  color: #F1F5F9;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 24px -12px rgba(0, 0, 0, 0.8),
+    0 0 18px -10px rgba(186, 230, 253, 0.22);
+}
+
+.theme-celestial .luxury-obsidian-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: rgba(241, 245, 249, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 22px -6px rgba(186, 230, 253, 0.34);
+}
+
+/* Subtle felt weave texture with radial vignette focal overlay + fine gold inner pinstripe */
+.poker-felt-surface {
+  background-color: var(--felt-base);
+  background-image:
+    radial-gradient(
+      ellipse at 35% 35%,
+      rgba(26, 120, 72, 0.36) 0%,
+      rgba(10, 56, 34, 0.62) 48%,
+      rgba(4, 24, 14, 0.90) 80%,
+      rgba(2, 10, 6, 0.98) 100%
+    ),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.013) 0px,
+      rgba(255, 255, 255, 0.013) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.045) 0px,
+      rgba(0, 0, 0, 0.045) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 55, 0.18),
+    inset 0 0 72px rgba(0, 0, 0, 0.58);
+}
+
+/* Celestial Astral-Obsidian Felt with Cosmic Star Dust & Silver Specular Rim */
+.theme-celestial .poker-felt-surface {
+  background-color: #070A12;
+  background-image:
+    radial-gradient(
+      ellipse at 38% 32%,
+      rgba(186, 230, 253, 0.095) 0%,
+      rgba(148, 163, 184, 0.06) 36%,
+      rgba(11, 15, 26, 0.88) 72%,
+      rgba(3, 5, 10, 0.99) 100%
+    ),
+    radial-gradient(1px 1px at 18% 24%, rgba(255, 255, 255, 0.38) 50%, transparent 100%),
+    radial-gradient(1px 1px at 78% 18%, rgba(186, 230, 253, 0.42) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 62% 72%, rgba(221, 214, 254, 0.36) 50%, transparent 100%),
+    radial-gradient(1px 1px at 32% 78%, rgba(255, 255, 255, 0.32) 50%, transparent 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(226, 232, 240, 0.014) 0px,
+      rgba(226, 232, 240, 0.014) 1px,
+      transparent 1px,
+      transparent 5px
+    );
+  box-shadow:
+    inset 0 0 0 1px rgba(226, 232, 240, 0.22),
+    inset 0 0 78px rgba(0, 0, 0, 0.72),
+    inset 0 1px 18px rgba(186, 230, 253, 0.08);
+}
+
+.mahogany-rail {
+  background: linear-gradient(145deg, #3A2014 0%, #20100A 48%, #120804 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 219, 165, 0.18),
+    inset 0 2px 8px rgba(255, 214, 153, 0.10),
+    inset 0 -4px 14px rgba(0, 0, 0, 0.8),
+    0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+/* Celestial Brushed Gunmetal & Liquid Silver Chrome Rail */
+.theme-celestial .mahogany-rail {
+  background: linear-gradient(
+    145deg,
+    #343E52 0%,
+    #1B212E 32%,
+    #0C1018 68%,
+    #232B3A 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 2px 10px rgba(186, 230, 253, 0.14),
+    inset 0 -4px 16px rgba(0, 0, 0, 0.9),
+    0 24px 64px rgba(0, 0, 0, 0.88),
+    0 0 40px -16px rgba(186, 230, 253, 0.2);
+}
+
+.gold-hairline {
+  border-color: rgba(212, 175, 55, 0.28);
+}
+
+.theme-celestial .gold-hairline {
+  border-color: rgba(226, 232, 240, 0.26);
+}
+
+/* Celestial Holographic Top Hairline Accent */
+.theme-celestial .celestial-prism-border {
+  position: relative;
+}
+.theme-celestial .celestial-prism-border::before {
+  content: '';
+  position: absolute;
+  inset: 0 14% auto 14%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(186, 230, 253, 0.55) 28%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(221, 214, 254, 0.55) 72%,
+    transparent 100%
+  );
+}
+
+/* Card Back (Original Emerald Filigree vs Celestial Obsidian Silver Nebula) */
+.card-back-surface {
+  border-color: rgba(212, 175, 55, 0.4);
+  background: linear-gradient(135deg, #0F3F2B 0%, #0A261A 52%, #081A12 100%);
+}
+
+.card-back-inner {
+  border-color: rgba(212, 175, 55, 0.3);
+  color: rgba(212, 175, 55, 0.8);
+}
+
+.theme-celestial .card-back-surface {
+  border-color: rgba(226, 232, 240, 0.48);
+  background:
+    radial-gradient(circle at 30% 25%, rgba(186, 230, 253, 0.16), transparent 55%),
+    radial-gradient(circle at 75% 78%, rgba(221, 214, 254, 0.14), transparent 55%),
+    linear-gradient(135deg, #1E2538 0%, #0B0F1A 52%, #131928 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 8px 18px -6px rgba(0, 0, 0, 0.8);
+}
+
+.theme-celestial .card-back-inner {
+  border-color: rgba(226, 232, 240, 0.34);
+  color: rgba(241, 245, 249, 0.88);
+}
+
+/* Subtle cosmic twinkle animation for Celestial backdrop */
+@keyframes celestialTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.1);
+  }
+}
+
+.celestial-star-dot {
+  animation: celestialTwinkle 5.5s ease-in-out infinite;
+}
+
+.celestial-no-motion .celestial-star-dot {
+  animation: none !important;
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
